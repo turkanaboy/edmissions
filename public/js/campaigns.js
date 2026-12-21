@@ -1,4 +1,4 @@
-import { announce, api, el, mount, capabilities } from './app.js';
+import { announce, api, el, mount, capabilities, selectWorkspace } from './app.js';
 
 const root = document.getElementById('campaigns-root');
 const state = {
@@ -40,6 +40,16 @@ async function load() {
     ]);
     state.templates = templates.templates;
     state.campaigns = campaigns.campaigns;
+    const recent = state.campaigns[0];
+    const resume = document.getElementById('resume-campaign');
+    resume.hidden = !recent;
+    if (recent) {
+      mount(resume, el('span', { text: `Recent campaign · ${recent.purpose}` }), el('small', { text: 'Open →' }));
+      resume.onclick = () => {
+        selectWorkspace('campaigns');
+        if (!state.settings && !state.busy) openCampaign(recent);
+      };
+    }
     state.campus = campus.campus;
     state.error = null;
     if (!state.form.template_id && state.templates[0]) state.form.template_id = state.templates[0].id;
@@ -50,6 +60,7 @@ async function load() {
 }
 
 async function submit(kind) {
+  if (state.busy) return;
   state.busy = kind;
   state.error = null;
   render();
@@ -58,7 +69,9 @@ async function submit(kind) {
     const path = kind === 'brief' ? '/api/campaigns/brief' : '/api/campaigns/generate';
     const created = await api(path, { method: 'POST', body: JSON.stringify(body) });
     state.busy = false;
+    if (!root.closest('[hidden]')) window.scrollTo(0, 0);
     state.viewing = created;
+    state.draftId = created.id;
     state.preflight = null;
     state.preflightError = null;
     state.copied = false;
@@ -95,8 +108,13 @@ const audienceLanes = () => capabilities.audienceLanes || [];
 const audienceLane = (id) => audienceLanes().find((lane) => lane.id === id);
 
 document.addEventListener('edm:prefill-campaign', (event) => {
+  if (state.busy || state.settings) {
+    event.preventDefault();
+    return;
+  }
   const source = event.detail;
   state.form.source_context = { ...source };
+  state.draftId = null;
   if (!state.form.purpose) state.form.purpose = source.title || source.excerpt || '';
   if (!state.form.audience && source.audience) state.form.audience = source.audience;
   if (!state.form.deadline && source.moment_date) state.form.deadline = source.moment_date;
@@ -125,7 +143,31 @@ function openCampaign(campaign) {
   state.copied = false;
   state.error = null;
   render();
+  window.scrollTo(0, 0);
   loadPreflight(campaign.id);
+}
+
+const findingFields = {
+  missing_audience: 'Audience', missing_sender: 'Sender', missing_channel: 'Channel',
+  claim_source_review: 'Source URL', missing_deadline: 'Deadline', deadline_mismatch: 'Deadline', missing_source: 'Source URL',
+  cta_missing: 'Call to action', cta_link_missing: 'CTA link', channel_length: 'Channel',
+};
+
+function revise(label) {
+  const campaign = state.viewing;
+  if (campaign.id !== state.draftId) {
+    state.previous = { form: state.form, id: state.draftId };
+    state.form = Object.fromEntries(Object.keys(state.form).map(key => [key, campaign[key] ?? state.form[key]]));
+    state.form.source_context = { ...campaign.source_context };
+    state.draftId = campaign.id;
+  }
+  state.viewing = null;
+  state.preflight = null;
+  render();
+  const field = [...root.querySelectorAll('.field')].find(node => node.firstChild.textContent === label);
+  const group = field?.closest('details');
+  if (group) group.open = true;
+  field?.querySelector('input,select,textarea')?.focus();
 }
 
 function preflightView() {
@@ -153,7 +195,9 @@ function preflightView() {
               'li',
               { class: `preflight-item preflight-${finding.severity}` },
               el('strong', { text: finding.title }),
-              el('p', { text: finding.detail })
+              el('p', { text: finding.detail }),
+              findingFields[finding.code] && el('button', { class: 'text-button',
+                text: `Edit ${findingFields[finding.code]}`, onclick: () => revise(findingFields[finding.code]) })
             )
           )
         )
@@ -197,7 +241,8 @@ function viewingView() {
         .map((text) => el('span', { class: 'pill', text }))
     ),
     c.audience_notes ? el('p', { class: 'muted audience-notes', text: c.audience_notes }) : null,
-    el('textarea', { class: 'output-area', rows: '14', readonly: '', text: c.output }),
+    el('button', { class: 'text-button', text: 'Revise campaign', onclick: () => revise('Campaign purpose') }),
+    el('textarea', { class: 'output-area', 'aria-label': 'Campaign output', rows: '14', readonly: '', text: c.output }),
     preflightView(),
     state.error ? el('p', { class: 'error', role: 'alert', text: state.error }) : null,
     el(
@@ -309,6 +354,17 @@ function templateView() {
   );
 }
 
+const expanded = new Set();
+function group(key, title, ...controls) {
+  return el('details', { class: 'campaign-group', open: expanded.has(key),
+    ontoggle: e => {
+      if (!e.target.isConnected) return;
+      if (e.target.open) expanded.add(key);
+      else expanded.delete(key);
+    },
+  }, el('summary', { text: title }), el('div', { class: 'stack' }, ...controls));
+}
+
 function formView() {
   if (state.settings === 'campus') return campusView();
   if (state.settings === 'template') return templateView();
@@ -350,69 +406,83 @@ function formView() {
   return el(
     'div',
     { class: 'stack' },
+    el('h2', { text: 'Campaign Studio' }),
+    state.previous && el('button', { class: 'text-button', text: 'Restore previous draft', onclick: () => {
+      state.form = state.previous.form;
+      state.draftId = state.previous.id;
+      state.previous = null;
+      render();
+    } }),
     el('div', { class: 'campaign-memory' },
       el('div', {}, el('strong', { text: state.campus?.name || 'Campus memory' }), el('span', { text: state.campus?.location || 'Add campus context' })),
       el('button', { class: 'btn btn-ghost', text: 'Edit campus', onclick: () => { state.settings = 'campus'; render(); } })
     ),
+    el('p', { class: 'muted', text: 'Start with these three required fields. Add audience and source details below for a more specific draft.' }),
     field('Campaign purpose', el('input', { 'data-focus': 'campaign-purpose', placeholder: 'FAFSA completion push for admitted students', value: f.purpose, oninput: (e) => (f.purpose = e.target.value) })),
-    field('Audience Lane', laneSelect, 'Adds reusable guidance without changing your campaign fields.'),
-    selectedLane ? el('section', { class: 'audience-lane-preview', 'aria-label': `${selectedLane.label} guidance` },
-      el('strong', { text: selectedLane.label }),
-      el('p', { text: selectedLane.priorities }),
-      el('dl', {},
-        el('div', {}, el('dt', { text: 'Tone' }), el('dd', { text: selectedLane.tone })),
-        el('div', {}, el('dt', { text: 'Proof' }), el('dd', { text: selectedLane.proof })),
-        el('div', {}, el('dt', { text: 'CTA' }), el('dd', { text: selectedLane.cta }))
-      )
-    ) : null,
-    field('Audience notes', el('textarea', {
-      rows: '3',
-      placeholder: 'Optional context specific to this campaign',
-      text: f.audience_notes,
-      oninput: (e) => (f.audience_notes = e.target.value),
-    })),
     el('div', { class: 'form-grid' },
       field('Call to action', el('input', { placeholder: 'Complete your FAFSA', value: f.cta, oninput: (e) => (f.cta = e.target.value) })),
       field('CTA link', el('input', { type: 'url', placeholder: 'https://…', value: f.cta_link, oninput: (e) => (f.cta_link = e.target.value) }))
     ),
-    el('div', { class: 'form-grid' },
-      field('Audience', el('input', { placeholder: 'Admitted students and families', value: f.audience, oninput: (e) => (f.audience = e.target.value) })),
-      field('Sender', el('input', { placeholder: 'SUNY Delhi Admissions', value: f.sender, oninput: (e) => (f.sender = e.target.value) }))
-    ),
-    el('div', { class: 'form-grid' },
-      field('Channel', channel),
-      field('Deadline', el('input', { type: 'date', value: f.deadline, oninput: (e) => (f.deadline = e.target.value) }))
-    ),
-    el('div', { class: 'form-grid' },
-      field('Source title', el('input', { placeholder: 'Official page or article', value: source.title || '', oninput: (e) => (source.title = e.target.value) })),
-      field('Source publisher', el('input', { placeholder: 'SUNY Delhi', value: source.publisher || '', oninput: (e) => (source.publisher = e.target.value) }))
-    ),
-    el('div', { class: 'form-grid' },
-      field('Source date', el('input', { placeholder: '2026-07-30', value: source.published_at || '', oninput: (e) => (source.published_at = e.target.value) })),
-      field('Source URL', el('input', { type: 'url', placeholder: 'https://…', value: source.url || '', oninput: (e) => (source.url = e.target.value) }))
-    ),
-    field('Source excerpt', el('textarea', {
-      rows: '4',
-      placeholder: 'Key facts or passage to preserve in the campaign handoff',
-      text: source.excerpt || '',
-      oninput: (e) => (source.excerpt = e.target.value),
-    })),
-    el('div', { class: 'form-grid form-grid-compact' },
-      field('Messages', el('input', { type: 'number', min: '1', max: '20', value: String(f.message_count), oninput: (e) => (f.message_count = Number(e.target.value)) })),
-      field('Writing template', el('select', { onchange: (e) => { f.template_id = Number(e.target.value); render(); } },
-        ...state.templates.map((t) => {
-          const option = el('option', { value: String(t.id), text: t.name });
-          if (t.id === Number(f.template_id)) option.selected = true;
-          return option;
-        })
-      ))
-    ),
-    el('button', { class: 'text-button', text: 'Edit writing and HTML templates', onclick: () => { state.settings = 'template'; render(); } }),
     state.error ? el('p', { class: 'error', role: 'alert', text: state.error }) : null,
     el('div', { class: 'campaign-actions' },
       el('button', { class: 'btn', text: state.busy === 'brief' ? 'Building…' : 'Create handoff brief', disabled: state.busy ? '' : undefined, onclick: () => submit('brief') }),
       capabilities.ai ? el('button', { class: 'btn btn-neon', text: state.busy === 'text' ? 'Writing…' : 'Write text campaign', disabled: state.busy ? '' : undefined, onclick: () => submit('text') }) : null,
       capabilities.ai ? el('button', { class: 'btn', text: state.busy === 'html' ? 'Writing HTML…' : 'Write HTML campaign', disabled: state.busy || !template?.html_body?.trim() ? '' : undefined, title: template?.html_body?.trim() ? '' : 'Add an HTML template first', onclick: () => submit('html') }) : null
+    ),
+    group('audience', 'Audience, sender & timing',
+      field('Audience Lane', laneSelect, 'Adds reusable guidance without changing your campaign fields.'),
+      selectedLane ? el('section', { class: 'audience-lane-preview', 'aria-label': `${selectedLane.label} guidance` },
+        el('strong', { text: selectedLane.label }),
+        el('p', { text: selectedLane.priorities }),
+        el('dl', {},
+          el('div', {}, el('dt', { text: 'Tone' }), el('dd', { text: selectedLane.tone })),
+          el('div', {}, el('dt', { text: 'Proof' }), el('dd', { text: selectedLane.proof })),
+          el('div', {}, el('dt', { text: 'CTA' }), el('dd', { text: selectedLane.cta }))
+        )
+      ) : null,
+      field('Audience notes', el('textarea', {
+        rows: '3',
+        placeholder: 'Optional context specific to this campaign',
+        text: f.audience_notes,
+        oninput: (e) => (f.audience_notes = e.target.value),
+      })),
+      el('div', { class: 'form-grid' },
+        field('Audience', el('input', { placeholder: 'Admitted students and families', value: f.audience, oninput: (e) => (f.audience = e.target.value) })),
+        field('Sender', el('input', { placeholder: 'SUNY Delhi Admissions', value: f.sender, oninput: (e) => (f.sender = e.target.value) }))
+      ),
+      el('div', { class: 'form-grid' },
+        field('Channel', channel),
+        field('Deadline', el('input', { type: 'date', value: f.deadline, oninput: (e) => (f.deadline = e.target.value) }))
+      ),
+    ),
+    group('source', source.title ? `Source · ${source.title}` : 'Sources & supporting facts',
+      el('div', { class: 'form-grid' },
+        field('Source title', el('input', { placeholder: 'Official page or article', value: source.title || '', oninput: (e) => (source.title = e.target.value) })),
+        field('Source publisher', el('input', { placeholder: 'SUNY Delhi', value: source.publisher || '', oninput: (e) => (source.publisher = e.target.value) }))
+      ),
+      el('div', { class: 'form-grid' },
+        field('Source date', el('input', { placeholder: '2026-07-30', value: source.published_at || '', oninput: (e) => (source.published_at = e.target.value) })),
+        field('Source URL', el('input', { type: 'url', placeholder: 'https://…', value: source.url || '', oninput: (e) => (source.url = e.target.value) }))
+      ),
+      field('Source excerpt', el('textarea', {
+        rows: '4',
+        placeholder: 'Key facts or passage to preserve in the campaign handoff',
+        text: source.excerpt || '',
+        oninput: (e) => (source.excerpt = e.target.value),
+      })),
+    ),
+    group('writing', `Writing & templates · ${f.message_count} messages`,
+      el('div', { class: 'form-grid form-grid-compact' },
+        field('Messages', el('input', { type: 'number', min: '1', max: '20', value: String(f.message_count), oninput: (e) => (f.message_count = Number(e.target.value)) })),
+        field('Writing template', el('select', { onchange: (e) => { f.template_id = Number(e.target.value); render(); } },
+          ...state.templates.map((t) => {
+            const option = el('option', { value: String(t.id), text: t.name });
+            if (t.id === Number(f.template_id)) option.selected = true;
+            return option;
+          })
+        ))
+      ),
+      el('button', { class: 'text-button', text: 'Edit writing and HTML templates', onclick: () => { state.settings = 'template'; render(); } }),
     ),
     state.campaigns.length ? el('div', { class: 'campaign-history' },
       el('h3', { text: 'Recent work' }),
@@ -438,7 +508,7 @@ function render() {
   mount(
     root,
     busyMessage ? el('p', { class: 'muted operation-status', role: 'status', text: busyMessage }) : null,
-    state.viewing ? viewingView() : formView()
+    state.viewing ? viewingView() : el('fieldset', { class: 'campaign-form', disabled: state.busy }, formView())
   );
 }
 

@@ -1,4 +1,4 @@
-import { announce, api, el, mount, restoreFocus } from './app.js';
+import { announce, api, el, mount, restoreFocus, selectWorkspace } from './app.js';
 import { openWorkbench } from './workbench.js';
 import { normalizeMomentSource } from './source-context.js';
 
@@ -8,11 +8,20 @@ const state = { upcoming: [], past: [], showPast: false, editing: null, busy: fa
 const field = (label, control, hint) =>
   el('label', { class: 'field' }, el('span', { text: label }), control, hint ? el('small', { text: hint }) : null);
 
+function displayDate(date) {
+  return new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 async function load(focusKey) {
   try {
     const data = await api('/api/moments');
     state.upcoming = data.upcoming;
     state.past = data.past;
+    const next = [...data.upcoming].sort((a, b) => a.outreach_date.localeCompare(b.outreach_date))[0];
+    const shortcut = document.getElementById('next-moment');
+    shortcut.hidden = false;
+    shortcut.textContent = next ? `${next.name} · Start outreach by ${displayDate(next.outreach_date)} →` : 'Plan the next enrollment cycle →';
+    shortcut.onclick = () => selectWorkspace('moments');
     state.error = null;
   } catch (err) {
     state.error = err.message;
@@ -22,6 +31,10 @@ async function load(focusKey) {
 
 async function save() {
   const moment = state.editing;
+  if (moment.nextCycle && (!moment.verified_at || !moment.source_url || moment.moment_date < new Date().toISOString().slice(0, 10))) {
+    state.error = 'Enter an upcoming date, its official source URL and the date you verified it.';
+    return render('moment-name');
+  }
   state.busy = true;
   state.error = null;
   render('moment-save');
@@ -56,6 +69,7 @@ async function remove(moment) {
 function editorView() {
   const moment = state.editing;
   return el('div', { class: 'moment-editor' },
+    moment.nextCycle && el('p', { class: 'muted', text: 'Check the official source for the new cycle. Add a new name, date and verification date.' }),
     field('Moment name', el('input', {
       'data-focus': 'moment-name',
       value: moment.name,
@@ -137,8 +151,16 @@ function momentRow(moment) {
         moment.verification_stale ? el('span', { class: 'pill warning', text: 'verify source' }) : null
       ),
       el('p', { class: 'meta', text: `${moment.audience || 'Audience not set'} · ${moment.lead_days} lead days · ${moment.channels.join(', ') || 'no channels'}` }),
+      el('p', { class: 'outreach', text: `Start outreach by ${displayDate(moment.outreach_date)}` }),
       moment.notes ? el('p', { class: 'muted', text: moment.notes }) : null,
       el('div', { class: 'row moment-actions' },
+        state.past.includes(moment) && el('button', {
+          class: 'text-button', text: 'Plan next cycle',
+          onclick: () => {
+            state.editing = { ...moment, id: undefined, nextCycle: true, moment_date: '', verified_at: '', notes: '', name: '' };
+            render('moment-name');
+          },
+        }),
         moment.source_url ? el('a', { href: moment.source_url, target: '_blank', rel: 'noopener noreferrer', text: 'Official source ↗' }) : null,
         el('button', {
           class: 'text-button',
@@ -193,7 +215,7 @@ function listView() {
       })
     ),
     state.error ? el('p', { class: 'error', role: 'alert', text: state.error }) : null,
-    !visible.length ? el('p', { class: 'muted', role: 'status', text: 'No upcoming enrollment moments.' }) : null,
+    !state.upcoming.length && el('p', { class: 'muted', role: 'status', text: 'No upcoming dates. Add a verified moment or show past moments and choose Plan next cycle.' }),
     el('div', { class: 'moment-list' }, ...visible.map(momentRow))
   );
 }

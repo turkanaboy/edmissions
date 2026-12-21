@@ -44,6 +44,26 @@ test('source context survives Notes, Tasks, and AVP Brief handoffs', async () =>
   }
 });
 
+test('one decision drives preview and copy even after a repeated save', async () => {
+  const { server, base } = bootApp();
+  try {
+    const s = await login(base);
+    const decision = 'Test first.\n\nCheck the quote before buying.\n\nStale source · BLS\nVerify figures · 456\nhttps://example.org/';
+    const payload = { body: 'Full memo', source_context: { title: 'Nursing', decision, excerpt: 'Short excerpt' } };
+    const first = await (await s.post('/api/brief-selections', payload)).json();
+    const again = await (await s.post('/api/brief-selections', payload)).json();
+    assert.equal(first.id, again.id);
+    const brief = await (await s.get('/api/brief')).json();
+    assert.equal(brief.selections.length, 1);
+    assert.equal(brief.selections[0].summary, decision);
+    assert.ok(brief.markdown.includes(decision));
+    assert.equal(brief.selections[0].body, 'Full memo');
+    assert.doesNotMatch(brief.markdown, /Full memo/);
+  } finally {
+    server.close();
+  }
+});
+
 test('workbench APIs stay authenticated and reject unsafe source URLs', async () => {
   const { server, base } = bootApp();
   try {
@@ -141,20 +161,22 @@ test('AVP Brief renders URL-less selections as plain text and stays authenticate
   }
 });
 
-test('AVP Brief reduces an advisor answer to its verdict and source links', async () => {
+test('legacy advisor selections keep audience, qualifications and links without the raw data table', async () => {
   const { server, base } = bootApp();
   try {
     const s = await login(base);
     const excerpt = [
       "Verdict: Test first.\nDon't buy yet.",
-      'Who this reaches: A long section the Brief should leave out.',
+      'Who this reaches: Campus students only.',
+      'Wait for local reach estimates before spending.',
       'Sources\n- RN employment: 197,740 (NYC metro, 2025) BLS, retrieved 2026-11-05',
       'Links\nU.S. Bureau of Labor Statistics, OEWS: https://www.bls.gov/oes/\nSUNY Delhi: https://www.delhi.edu/admission/',
     ].join('\n\n');
     await s.post('/api/brief-selections', { body: excerpt, source_context: { title: 'Subway ad?', excerpt } });
-    const { markdown } = await (await s.get('/api/brief')).json();
-    assert.match(markdown, /Subway ad\? — Verdict: Test first\. Don't buy yet\. Sources: \[U\.S\. Bureau of Labor Statistics, OEWS\]\(https:\/\/www\.bls\.gov\/oes\/\), \[SUNY Delhi\]\(https:\/\/www\.delhi\.edu\/admission\/\)/);
-    assert.doesNotMatch(markdown, /A long section/);
+    const { markdown, selections } = await (await s.get('/api/brief')).json();
+    const expected = excerpt.replace(/\n\nSources\n- [^\n]+/, '');
+    assert.equal(selections[0].summary, expected);
+    assert.ok(markdown.includes(expected));
     assert.doesNotMatch(markdown, /197,740/);
   } finally {
     server.close();

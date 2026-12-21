@@ -25,8 +25,11 @@ export function briefRoutes() {
     }
     if (!body && !source.title) return res.status(400).json({ error: 'Brief selection needs a title or body' });
     const db = req.app.locals.db;
+    const context = JSON.stringify(source);
+    const existing = db.prepare('SELECT * FROM brief_selections WHERE body = ? AND source_context = ?').get(body, context);
+    if (existing) return res.json(selectionRecord(existing));
     const info = db.prepare('INSERT INTO brief_selections (body, source_context) VALUES (?, ?)')
-      .run(body, JSON.stringify(source));
+      .run(body, context);
     res.status(201).json(selectionRecord(db.prepare('SELECT * FROM brief_selections WHERE id = ?').get(info.lastInsertRowid)));
   });
 
@@ -42,19 +45,24 @@ export function briefRoutes() {
 const cleanLine = (value) => String(value || '').replace(/[\r\n]+/g, ' ').trim();
 const markdownLink = (label, url) => isWebUrl(url) ? `[${cleanLine(label).replace(/[\[\]]/g, '')}](${url})` : cleanLine(label);
 
-// Advisor answers carry a full memo plus sources. The Brief keeps the verdict and the links.
+// Legacy selections have no decision field. Only collapse the generated data
+// table, never the paragraphs after the verdict or a stale-source warning.
 function briefDetail(text) {
-  const [body, links] = String(text || '').split('\n\nLinks\n');
-  if (!links) return cleanLine(text);
-  const sources = links.split('\n').map((line) => {
-    const separator = line.lastIndexOf(': ');
-    return markdownLink(line.slice(0, separator), line.slice(separator + 2));
-  });
-  return `${cleanLine(body.split(/\n\s*\n/)[0])} Sources: ${sources.join(', ')}`;
+  const memo = String(text || '');
+  const table = memo.lastIndexOf('\n\nSources\n- ');
+  const links = memo.lastIndexOf('\n\nLinks\n');
+  if (table < 0 || links < table || /\bstale\b|verify figures|truncated/i.test(memo.slice(table))) return memo;
+  return memo.slice(0, table) + memo.slice(links);
 }
 
 export function assembleBrief(db) {
-  const selections = db.prepare('SELECT * FROM brief_selections ORDER BY id DESC LIMIT 100').all().map(selectionRecord);
+  const selections = db.prepare('SELECT * FROM brief_selections ORDER BY id DESC LIMIT 200').all().map(selectionRecord)
+    .map(selection => {
+      const source = selection.source_context;
+      const detail = source.excerpt || selection.body;
+      const label = source.title || selection.body;
+      return { ...selection, summary: source.decision || (detail === label ? '' : briefDetail(detail)) };
+    });
   const tasks = db.prepare('SELECT * FROM tasks WHERE done = 0 ORDER BY id DESC LIMIT 100').all()
     .map((task) => ({ ...task, source_context: parseSourceContext(task.source_context) }));
   const moments = db.prepare(
@@ -72,8 +80,7 @@ export function assembleBrief(db) {
     ...(selections.length ? selections.map((selection) => {
       const source = selection.source_context;
       const label = source.title || selection.body || 'Selected item';
-      const detail = source.excerpt || selection.body;
-      return `- ${markdownLink(label, source.url)}${detail && detail !== label ? ` — ${briefDetail(detail)}` : ''}`;
+      return `- ${markdownLink(label, source.url)}${selection.summary ? ` — ${selection.summary}` : ''}`;
     }) : ['- Nothing selected.']),
     '',
     '## Open tasks',

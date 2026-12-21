@@ -53,7 +53,7 @@ test('all primary tools share one accessible branded workspace', () => {
   assert.match(app, /ArrowRight:/);
   assert.match(css, /\.workspace-wordmark::after/);
   assert.match(css, /\.workspace-tabs\s*\{[^}]*overflow-x:\s*auto/s);
-  assert.match(css, /\.grid\s*\{[\s\S]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*minmax\(280px,\s*0\.31fr\)/);
+  assert.match(css, /\.grid\s*\{[\s\S]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*minmax\(310px,\s*29%\)/);
 });
 
 test('symbol controls and affected form controls have explicit names', () => {
@@ -193,10 +193,10 @@ test('Data Command Center fetches transient Slate tables and routes public metri
 
 test('print CSS isolates the AVP Brief from dashboard controls', () => {
   assert.match(css, /@media print/);
-  for (const selector of ['.topbar', '.player-bar', '.side-rail', '.workspace-tabs', '.workspace-pane:not(#panel-brief)', '.workbench-dialog', '.brief-controls']) {
+  for (const selector of ['.topbar', '.player-bar', '.side-rail', '.workspace-tabs', '.workspace-pane[hidden]', '.workbench-dialog', '.brief-controls']) {
     assert.match(css, new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   }
-  assert.match(css, /#panel-brief\[hidden\]\s*\{[^}]*display:\s*block\s*!important/s);
+  assert.doesNotMatch(css, /#panel-brief\[hidden\]\s*\{[^}]*display:\s*block\s*!important/s);
 });
 
 test('mobile targets, theme colors, and reduced motion remain centralized', () => {

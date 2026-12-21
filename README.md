@@ -11,15 +11,24 @@ Requires Node 24+.
 ```sh
 npm install
 cp .env.example .env    # set EDMISSIONS_USERS and EDMISSIONS_SESSION_SECRET
-npm start               # http://localhost:3000
+node --env-file=.env server/index.js   # http://localhost:3000
 ```
 
 That's the complete lite experience: no API keys needed. The feed polls live RSS,
 notes/campaigns/tasks all work, and the player uses your local music folder
 (`data/music/` — drop mp3/ogg/flac files in it).
 
-On Windows PowerShell, set env vars instead of using `.env`:
+The command above loads the file explicitly. To set variables in PowerShell instead, run
 `$env:EDMISSIONS_USERS="you:pass"; $env:EDMISSIONS_SESSION_SECRET="..."; npm start`
+
+## Daily workflow
+
+- **Research** opens with an editable nursing example when AI is available. Use Ctrl/Cmd+Enter to ask. Type a follow-up while you wait. Save responses before reloading. Chat and unfinished drafts live in this tab.
+- **News and tasks** show the three highest-ranked headlines and open work. Choose **Filter** for lanes and stars or **Use this** to bring a source into another tool. Phones have News and Tasks shortcuts and a **More** menu.
+- **Campaigns** starts with purpose, call to action and link. Expand audience, sources or writing options as needed. Field-specific preflight warnings link to the draft. Revising and generating creates a new history item.
+- **Moments** shows when to start outreach. **Plan next cycle** copies an audience, lead time, channels and source for verification. Give each new seed a unique key to preserve earlier edits and deletions. The [spring newsletter](https://www.delhi.edu/academics/provost/newsletter/index.php) and [calendar](https://www.delhi.edu/academic-calendar/2027_Spring_V3.pdf) supply the 2027 event dates. Lead times are editable planning suggestions.
+- **AVP Brief** refreshes after local changes. Use **Refresh AVP Brief** for changes made elsewhere. Preview, print and copy share the same decision summary and warnings. Expand the full memo for details. Nothing is distributed automatically.
+- **Music** opens modes and transport. Search with music off, then select a mode to play results. Spectrum uses the header meter, Immersive adds the background, and Still keeps the audio without animation. Reduced motion forces Still.
 
 ### Add streaming (Jamendo)
 
@@ -51,7 +60,7 @@ re-verify them when those sources update. Projections are updated every other ye
 - `EDMISSIONS_SLATE_AI_APPROVED=1`: Lets a user attach a fetched Slate table to one question.
   Set it only after SUNY Delhi approves sending Slate aggregates to OpenAI. The table is not
   stored, and counts of 1 to 4 are hidden, but an answer can repeat its numbers and a saved
-  note keeps them. Totals can also reveal a hidden count.
+  note keeps them. Totals can also reveal a hidden count. Chat copy and the ChatGPT handoff are disabled for Slate-derived conversations. Notes, tasks and brief selections may contain derived text and persist in SQLite. Review these before printing or sharing.
 
 To judge advice quality against the live model and data (this uses real API credits):
 
@@ -60,6 +69,8 @@ node --env-file=.env scripts/advisor-eval.mjs
 ```
 
 ### Data Command Center
+
+Use only institutionally approved aggregate endpoints. Approval to query Slate and approval to send aggregates to OpenAI are separate decisions. The AI flag controls only the latter.
 
 The dashboard can fetch an aggregate Slate query on demand and refresh a cached
 SUNY Delhi enrollment trend from New York Open Data. Paste the Slate web service
@@ -145,6 +156,10 @@ npm test
 
 Node's built-in test runner; no live network calls (Jamendo, feeds, and
 OpenAI are all stubbed).
+
+For the optional browser suite, make Playwright available locally or via `NODE_PATH` with Chromium installed or `CHROMIUM_PATH` set to a compatible executable. Run `node scripts/check-dashboard.mjs`. It uses a temporary database, simulated research and Slate results, and a silent audio fixture. Set `EDM_TEST_SCREENSHOTS` to a directory to capture sample views.
+
+See the [desktop and phone screenshots and usability check](docs/audits/2026-12-21/README.md) for the December redesign.
 
 ## Env reference
 

@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EDMissions • Research to brief — layout study</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#faf6ff;--muted:#beb4cd;--line:#372c47;--accent:#d7a4ff;--mint:#77ebda}
+body{margin:0;background:#09070f;color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+button,select{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
+button,a,summary{touch-action:manipulation}
+button{transition:background-color .16s,color .16s,transform .16s}
+button:hover,a:hover,summary:hover{color:white;background:#302241}
+button:active{transform:translateY(1px)}
+:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+[hidden]{display:none!important}
+a,summary{color:var(--accent);cursor:pointer}
+.review,.tools,.bar,nav,.actions,.modes,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.review{max-width:1366px;margin:auto;padding:16px 2.5%;justify-content:space-between;color:#cfc8dc;font-size:14px}
+.tools{gap:6px}
+.tools button,.modes button,nav button,.switch{min-height:40px;padding:6px 13px;border-radius:7px;font-weight:600;font-size:14px}
+.tools button[aria-pressed=true],.modes button[aria-pressed=true]{background:#3f3156;color:#fff}
+.switch{border:1px solid #5d4b74}
+#stage{max-width:1366px;margin:auto;container-type:inline-size;overflow-wrap:anywhere}
+#stage.phone{max-width:390px}
+img{width:100%;display:block}
+#concept{background:radial-gradient(ellipse at 85% 0%,#28163e,transparent 50%),#110d1c;border-block:1px solid var(--line);min-height:710px}
+.bar{padding:12px 3.5%;border-bottom:1px solid var(--line);gap:24px}
+.logo{font:bold italic 25px/1.15 "Segoe UI",sans-serif;letter-spacing:-.04em;color:white}
+.logo b{color:#d99cff;text-shadow:0 0 14px #a447f4}
+nav{gap:6px}
+nav button{color:var(--muted);position:relative;border-radius:0}
+nav button[aria-pressed=true]{color:white;box-shadow:inset 0 -2px var(--accent)}
+#count{color:var(--mint);padding-left:4px}
+#sound{margin-left:auto;display:flex;align-items:center;gap:10px;color:#e1cafb}
+.bars{display:flex;height:23px;align-items:center;gap:3px;color:var(--accent)}
+.bars i{width:3px;height:var(--h);background:currentColor;border-radius:2px}
+.modes{padding:10px 3.5%;background:#1a1328;border-bottom:1px solid var(--line)}
+.modes small{margin-left:auto}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(288px,29%);gap:5%;padding:28px 4% 48px}
+h1,h2,h3,p{margin:0;text-wrap:pretty}
+h1{font-size:2rem;line-height:1.17;letter-spacing:-.035em;text-wrap:balance}
+h2{font-size:1.25rem;letter-spacing:-.02em}
+h3{font-size:1rem}
+.kicker,small,.meta{font-size:.875rem;color:var(--muted)}
+.kicker{margin-bottom:12px;display:flex;gap:12px;align-items:center}
+.kicker b{color:var(--mint)}
+.question{display:flex;gap:14px;align-items:center;margin:23px 0 18px;padding:12px 12px 12px 17px;border:1px solid #735193;border-radius:11px;background:#1e152f}
+.question span{flex:1;font-weight:500;font-size:1.0625rem}
+.action{background:#d4a4ff;color:#1c0c2a;border-radius:7px;padding:10px 17px;font-size:.9375rem;font-weight:700;min-height:44px}
+.action:hover{background:#e1bdff;color:#160622}
+.action:disabled{background:#403054;color:#e5d2fa;cursor:wait}
+.line{background:none;color:#f1e6ff;border:1px solid #634c7c}
+.quiet{color:var(--accent);padding:9px 5px;font-size:.93rem;font-weight:600}
+.support{max-width:68ch;color:var(--muted)}
+.decision{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.resume{margin-top:32px;padding-top:16px;border-top:1px solid var(--line)}
+.resume summary{font-size:1rem}
+.resume p{margin:6px 0 10px}
+.decision h2{color:var(--mint);font-size:1.5rem;line-height:1.28}
+.decision p{margin:5px 0 12px;max-width:71ch;color:#e5dded}
+.decision strong{color:white}
+.decision details{font-size:15px;margin:8px 0}
+summary{width:fit-content;padding:5px 0;font-weight:600}
+details p{font-size:14px}
+.actions{margin-top:16px}
+aside{padding-left:9%;border-left:1px solid var(--line)}
+.row{justify-content:space-between;gap:8px}
+aside h2{font-size:1.125rem}
+aside section+section{margin-top:28px}
+.item{display:block;padding:13px 0;border-bottom:1px solid var(--line);width:100%;text-align:left}
+.item small{display:block;margin-bottom:3px;font-size:.8125rem;color:#c9addf}
+.item span{font-weight:500}
+.task{display:flex;gap:10px;align-items:baseline;padding:12px 0;cursor:pointer}
+input{accent-color:var(--mint);width:17px;height:17px;margin:0;transform:translateY(3px)}
+input:checked+span{text-decoration:line-through;color:var(--muted)}
+#notice{color:var(--mint);margin-top:12px;font-size:14px}
+#brief h2{margin:20px 0 10px}
+#copytext{font:inherit;white-space:pre-wrap;color:#e9deef;max-width:65ch;background:#1b1428;padding:20px;border-left:3px solid var(--mint)}
+footer{max-width:1080px;margin:0 auto;padding:22px 4% 34px;color:var(--muted);font-size:14px}
+footer b{color:var(--ink)}
+@media(prefers-reduced-motion:no-preference){
+ .appear{animation:enter .21s cubic-bezier(.23,1,.32,1)}
+ .lit{animation:lit .85s ease-out}
+ .preview .bars i{animation:wave .65s ease-in-out alternate 3;animation-delay:var(--d)}
+ @keyframes enter{from{transform:translateY(5px);opacity:.45}}
+ @keyframes lit{from{box-shadow:inset 3px 0 var(--mint);background:#21413d}}
+ @keyframes wave{from{transform:scaleY(.25)}to{transform:scaleY(1)}}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@container(max-width:840px){
+ .workspace{display:block;padding:24px 5%}
+ aside{border:0;border-top:1px solid var(--line);padding:20px 0 0;margin-top:26px}
+ .bar{gap:10px;padding:12px 5% 0}
+ nav{order:3;width:100%;gap:0}
+ nav button{min-height:44px;flex:1}
+ .question{align-items:stretch;flex-direction:column;padding:14px;margin:18px 0 12px}
+ h1{font-size:1.65rem}
+ .logo{font-size:22px}
+ .modes{gap:5px}
+ .modes small{margin:0}
+ .modes button{padding:6px 9px;min-height:44px}
+ .decision h2{font-size:1.3rem}
+ .actions{gap:8px}
+ .kicker{gap:8px;flex-wrap:wrap}
+}
+@media(max-width:680px){.review{padding:10px 4%;gap:6px}.tools{gap:2px}.tools button{min-height:44px;padding:6px 8px}}
+</style>
+<header class="review">
+  <strong>Layout study &nbsp; / &nbsp; Research to brief</strong>
+  <div class="tools" aria-label="Compare layouts">
+    <button id="before" aria-pressed="false">Current</button>
+    <button id="after" aria-pressed="true">Proposed</button>
+    <button class="switch" id="phone" aria-pressed="false">Phone</button>
+    <button id="reset">Reset</button>
+  </div>
+</header>
+<div id="stage">
+ <img hidden id="capture" src="current-laptop.png" alt="Current Research Hub with an idle player, generic question, notes, news and tasks">
+ <div id="concept">
+  <header class="bar">
+   <span class="logo"><b>EDM</b>issions</span>
+   <nav aria-label="Example workflow">
+    <button id="researchTab" aria-pressed="true">Research</button>
+    <button id="briefTab" aria-pressed="false">AVP Brief <span id="count">0</span></button>
+   </nav>
+   <button class="switch" aria-expanded="false" aria-controls="modes" id="sound">
+    <span class="bars" aria-hidden="true"></span><span id="mode">Music off</span> ⌄
+   </button>
+  </header>
+  <div id="modes" class="modes appear" hidden>
+   <button aria-pressed="false">Intense Focus</button><button aria-pressed="false">Vibing</button><button aria-pressed="false">Chill</button><button aria-pressed="true">Off</button>
+   <small>Control preview only · silent</small>
+  </div>
+  <div class="workspace">
+   <main>
+    <section id="research">
+     <div class="kicker"><b>SUNY Delhi</b> / Nursing advisor · Example</div>
+     <h1>What decision are you weighing?</h1>
+     <div class="question">
+      <span>Should we buy NYC subway ads for nursing?</span>
+      <button class="action" id="ask">Run example →</button>
+     </div>
+     <p class="support" id="hint">Compare the campus and online audiences, check the evidence and choose a lower-cost test.</p>
+     <article class="decision appear" id="answer" hidden>
+      <h2>Test first. Hold the subway buy.</h2>
+      <p>We don’t know how many riders qualify for either program.</p>
+      <h3>Who could enroll?</h3>
+      <p>The AAS requires study in Delhi. The online RN-to-BSN serves working nurses who already have an associate degree in nursing.</p>
+      <h3>What would change the decision?</h3>
+      <p>Compare the projected cost per qualified inquiry with the results of a small online RN-to-BSN campaign.</p>
+      <details id="evidence">
+       <summary>2 program sources · Review evidence</summary>
+       <p><a href="https://www.delhi.edu/academics/majors-programs/associates/nursing/index.php" target="_blank" rel="noopener">SUNY Delhi · Nursing AAS ↗</a><br>Campus attendance · Project verification dated Nov 5, 2026.</p>
+       <p><a href="https://www.delhi.edu/academics/online/rn-bsn/index.php" target="_blank" rel="noopener">SUNY Delhi · RN-to-BSN ↗</a><br>Intended audience · Project verification dated Nov 5, 2026.</p>
+      </details>
+      <small>Still needed · Media quote, eligible reach by program and NYC conversion data.</small>
+      <div class="actions">
+       <button class="action" id="add">Add to AVP Brief</button>
+       <button class="action line" id="task">Create follow-up</button>
+      </div>
+     </article>
+    </section>
+    <div role="status" id="notice"></div>
+    <section class="resume" id="resume">
+      <h2>Pick up where you left off</h2>
+      <details><summary>Fall visit follow-up ideas</summary>
+       <p>Send visitors a short note from the department they toured. Include one clear way to book an advising appointment.</p>
+       <small>Saved note · Admissions</small>
+      </details>
+      <details><summary>NYC nursing proposal</summary>
+       <p>Separate campus recruitment from online RN outreach before comparing channels. Find out which program the media proposal targets.</p>
+       <small>Working note · Nursing</small>
+      </details>
+    </section>
+    <section id="brief" hidden>
+     <div class="kicker"><b>SUNY Delhi</b> / Preview</div>
+     <h1>AVP enrollment brief</h1>
+     <div id="empty"><h2>No selections yet</h2><button class="quiet" id="back">Review the nursing example →</button></div>
+     <div id="selection" hidden>
+      <h2>Decision for review</h2>
+      <pre id="copytext"></pre>
+      <div class="actions"><button class="action" id="copy">Copy with sources</button><button class="quiet" id="remove">Remove from brief</button></div>
+      <p class="meta">Paste into Word or Copilot for review. Only this public example is copied.</p>
+     </div>
+    </section>
+   </main>
+   <aside>
+    <section>
+     <div class="row"><h2>Campus &amp; region</h2><small>Sample feed</small></div>
+     <div class="item"><small>Delhi News · Campus</small><span>Nursing students meet local hospital partners</span></div>
+     <div class="item"><small>County News · Local</small><span>New aid workshops for admitted students</span></div>
+     <div class="item"><small>SUNY News · System</small><span>SUNY expands support for transfer applicants</span></div>
+    </section>
+    <section>
+     <div class="row"><h2>Follow-ups</h2><small id="total">1 open</small></div>
+     <label class="task" id="newTask" hidden><input type="checkbox"><span>Confirm eligible reach by nursing program</span></label>
+     <label class="task"><input type="checkbox"><span>Request the media quote</span></label>
+    </section>
+   </aside>
+  </div>
+ </div>
+</div>
+<footer><b>Try it</b> &nbsp; Run the example, review sources, create a follow-up and add the decision to the brief. Compare with the current screenshot at either size. This study covers two workspaces. All content is illustrative, changes reset on reload and no AI service is called.</footer>
+<script>
+const $ = id => document.getElementById(id)
+const press = (el, active) => el.setAttribute('aria-pressed', String(active))
+const announce = text => $('notice').textContent = text
+const flash = el => {
+  el.classList.remove('lit')
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('lit')))
+}
+const compact = matchMedia('(max-width:680px)')
+function resize(){
+  const small = compact.matches || $('stage').classList.contains('phone')
+  $('capture').src = small ? 'current-phone.png' : 'current-laptop.png'
+  $('phone').hidden = compact.matches
+}
+compact.onchange = resize
+resize()
+$('phone').onclick = () => { press($('phone'),$('stage').classList.toggle('phone'));resize() }
+function compare(before){
+  $('capture').hidden = !before
+  $('concept').hidden = before
+  press($('before'),before)
+  press($('after'),!before)
+}
+$('before').onclick = () => compare(true)
+$('after').onclick = () => compare(false)
+$('reset').onclick = () => location.reload()
+for(const [i,h] of [5,11,17,9,21,14,7].entries()){
+  const bar = document.createElement('i')
+  bar.style.setProperty('--h',h+'px')
+  bar.style.setProperty('--d',i*45+'ms')
+  document.querySelector('.bars').append(bar)
+}
+$('sound').onclick = () => {
+  $('modes').hidden = !$('modes').hidden
+  $('sound').setAttribute('aria-expanded',String(!$('modes').hidden))
+}
+const choices = document.querySelectorAll('.modes button')
+for(const button of choices) button.onclick = () => {
+  choices.forEach(el=>press(el,el===button))
+  const off = button.textContent==='Off'
+  $('mode').textContent = off ? 'Music off' : button.textContent
+  $('sound').classList.remove('preview')
+  if(!off) requestAnimationFrame(()=>requestAnimationFrame(()=>$('sound').classList.add('preview')))
+}
+let added = false
+function updateBrief(){
+  $('count').textContent = added ? '1' : '0'
+  $('add').textContent = added ? 'View AVP Brief →' : 'Add to AVP Brief'
+  $('selection').hidden = !added
+  $('empty').hidden = added
+}
+function switchTo(brief){
+  $('research').hidden = brief
+  $('resume').hidden = brief
+  $('brief').hidden = !brief
+  press($('researchTab'),!brief)
+  press($('briefTab'),brief)
+  const pane = $(brief?'brief':'research')
+  pane.classList.add('appear')
+  announce('')
+  if (pane.getBoundingClientRect().top < 0) $('concept').scrollIntoView()
+}
+$('researchTab').onclick = $('back').onclick = () => switchTo(false)
+$('briefTab').onclick = () => switchTo(true)
+$('ask').onclick = () => {
+  $('ask').disabled = true
+  $('ask').textContent = 'Reviewing…'
+  $('answer').hidden = true
+  $('hint').hidden = false
+  $('hint').textContent = 'Loading the sample decision and its two program sources…'
+  setTimeout(()=>{
+    $('hint').hidden = true
+    $('answer').hidden = false
+    $('ask').disabled = false
+    $('ask').textContent = 'Replay'
+    if(!$('research').hidden) announce('Example ready. Review the sources before sharing.')
+  },650)
+}
+$('add').onclick = () => {
+  if(added){switchTo(true);$('copy').focus();return}
+  added = true
+  updateBrief()
+  flash($('briefTab'))
+  announce('Added to AVP Brief with both sources.')
+}
+function countTasks(){
+  $('total').textContent = document.querySelectorAll('.task:not([hidden]) input:not(:checked)').length + ' open'
+}
+document.querySelectorAll('.task input').forEach(el=>el.onchange=countTasks)
+$('task').onclick = () => {
+  $('newTask').hidden = false
+  $('task').disabled = true
+  $('task').textContent = 'Follow-up added ✓'
+  countTasks()
+  flash($('newTask'))
+  announce('Added “Confirm eligible reach by nursing program” to follow-ups.')
+}
+$('remove').onclick = () => {
+  added = false
+  updateBrief()
+  $('back').focus()
+  announce('Removed. The research is still available.')
+}
+$('copytext').textContent = [
+  'NYC subway ads for nursing — test first.',
+  'Hold the buy until we have the quote, eligible reach and NYC conversion data. Campus students must study in Delhi. Test online RN-to-BSN outreach to working nurses and compare cost per qualified inquiry.',
+  'Program sources from the project, checked Nov 5, 2026',
+  ...[...document.querySelectorAll('#evidence a')].map(a=>a.textContent.replace(' ↗','')+' — '+a.href)
+].join('\n\n')
+$('copy').onclick = async () => {
+  try{
+    await navigator.clipboard.writeText($('copytext').textContent)
+    announce('Decision and two source links copied.')
+  }catch{
+    const range=document.createRange()
+    range.selectNodeContents($('copytext'))
+    getSelection().removeAllRanges()
+    getSelection().addRange(range)
+    announce('Text selected. Use your device’s Copy command.')
+  }
+}
+</script>
+</html>

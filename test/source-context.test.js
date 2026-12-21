@@ -91,7 +91,7 @@ test('long research answers fit server source limits and keep the verdict and so
 test('a very long source list stays within limits and says what was left out', () => {
   const { excerpt } = normalizeResearchSource({ question: 'Q', answer: 'Verdict.', evidence: advisorEvidence(60) });
   assert.ok(excerpt.length <= 4000);
-  assert.match(excerpt, /and \d+ more in the saved note\n\nLinks\n/);
+  assert.match(excerpt, /and \d+ more in the full memo\n\nLinks\n/);
   assert.equal(excerpt.match(/https:\/\/www\.bls\.gov\/oes\//g).length, 1);
 });
 
@@ -108,4 +108,19 @@ test('question context keeps links and stays within the limit', () => {
   assert.match(context, /^Verdict\./);
   assert.match(context, /https:\/\/www\.bls\.gov\/oes\/$/);
   assert.equal(questionContext('Plain article excerpt', 1200), 'Plain article excerpt');
+});
+
+test('decision carries audience, conditions, tests and warnings beyond the excerpt limit', () => {
+  const source = normalizeResearchSource({
+    question: 'Should we buy?',
+    answer: `Verdict: Test first.\nWho this reaches: Working RNs.\nEvidence: ${'detail '.repeat(900)}\nUnknowns and inputs needed: Quote.\nCheaper test: Email.\nWhat would change this verdict: Verified reach.`,
+    evidence: advisorEvidence(), unsourced: ['456'],
+  });
+  assert.ok(source.excerpt.length <= 4000);
+  assert.ok(source.decision.length < 1000);
+  for (const part of ['Working RNs', 'Quote', 'Email', 'Verified reach', '456', 'Stale source', 'https://www.bls.gov/oes/']) {
+    assert.ok(source.decision.includes(part));
+  }
+  const plain = normalizeResearchSource({ question: 'Q', answer: 'First.\n\nImportant caveat.', evidence: [] });
+  assert.match(plain.decision, /Important caveat/);
 });

@@ -62,3 +62,12 @@ test('Slate use blocks handoff for the response and its follow-ups until cleared
   assert.equal(hasSlateData(chat), true);
   assert.equal(hasSlateData(clearResponse(clearResponse(chat, chat[2]), chat[1])), false);
 });
+
+test('handoff keeps public evidence warnings and dates', () => {
+  const chat = addResponse([], 'Budget?', 'Check reach.', {
+    evidence: [{ label: 'Reach', value: '10', publisher: 'Sample data', url: 'https://example.org/', stale: true, retrieved_at: '2026-12-20' }],
+    unsourced_figures: ['123'],
+  });
+  const copy = buildResearchHandoff(chat);
+  for (const text of ['Stale source', 'Verify figures', '123', '2026-12-20', 'https://example.org/']) assert.ok(copy.includes(text));
+});

@@ -12,7 +12,11 @@ export async function api(path, opts = {}) {
     const data = await res.json().catch(() => ({}));
     throw new Error(data.error || `HTTP ${res.status}`);
   }
-  return res.status === 204 ? null : res.json();
+  const result = res.status === 204 ? null : await res.json();
+  if (opts.method && opts.method !== 'GET' && /^\/api\/(tasks|brief-selections|moments|campaigns)(\/|$)/.test(path)) {
+    document.dispatchEvent(new CustomEvent('edm:brief-changed', { detail: { path, method: opts.method } }));
+  }
+  return result;
 }
 
 // Tiny DOM helper: build an element with textContent only (never innerHTML for remote data)
@@ -56,6 +60,19 @@ export function announce(message) {
   });
 }
 
+let noticeTimer;
+export function notify(message, label, action) {
+  announce(message);
+  const notice = document.getElementById('notice');
+  clearTimeout(noticeTimer);
+  const hide = () => { notice.hidden = true; };
+  mount(notice, el('span', { text: message }),
+    action && el('button', { class: 'text-button', text: label, onclick: () => { hide(); action(); } }),
+    el('button', { class: 'btn-icon', text: '×', 'aria-label': 'Dismiss', onclick: hide }));
+  notice.hidden = false;
+  noticeTimer = setTimeout(() => { if (!notice.matches(':focus-within')) hide(); }, 5500);
+}
+
 const themeColor = document.querySelector('meta[name="theme-color"]');
 const backgroundColor = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
 if (themeColor && backgroundColor) themeColor.content = backgroundColor;
@@ -94,33 +111,79 @@ if (welcome && capabilities.welcome) {
   welcome.hidden = false;
 }
 
+const more = document.getElementById('more-menu');
+const moreToggle = document.getElementById('more-toggle');
+function toggleMenu(open) {
+  more.hidden = !open;
+  moreToggle.setAttribute('aria-expanded', String(open));
+}
+moreToggle.onclick = () => toggleMenu(more.hidden);
+document.addEventListener('click', event => {
+  if (!more.contains(event.target) && event.target !== moreToggle) toggleMenu(false);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !more.hidden) {
+    toggleMenu(false);
+    moreToggle.focus();
+  }
+});
+document.querySelectorAll('[data-go]').forEach(button => {
+  button.onclick = () => {
+    selectWorkspace(button.dataset.go);
+    moreToggle.focus();
+  };
+});
+document.querySelectorAll('[data-jump]').forEach(button => {
+  button.onclick = () => {
+    const target = document.getElementById(button.dataset.jump);
+    if (target.matches('[role=tab]')) {
+      const active = document.querySelector('.workspace-tab.active');
+      (active.offsetWidth ? active : moreToggle).focus();
+      window.scrollTo(0, 0);
+    } else {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start' });
+    }
+  };
+});
+
 const workspaceTabs = [...document.querySelectorAll('.workspace-tab')];
 export const selectWorkspace = (name) => {
   const selected = typeof name === 'string'
     ? workspaceTabs.find((tab) => tab.id === `tab-${name}`)
     : name;
   if (!selected) return;
+  toggleMenu(false);
+  const other = !['tab-research', 'tab-brief'].includes(selected.id);
+  moreToggle.textContent = other ? `${selected.textContent} ⌄` : 'More ⌄';
+  moreToggle.classList.toggle('selected', other);
+  if (typeof name === 'string') window.scrollTo(0, 0);
   workspaceTabs.forEach((tab) => {
     const active = tab === selected;
     tab.classList.toggle('active', active);
     tab.setAttribute('aria-selected', String(active));
-    tab.tabIndex = active ? 0 : -1;
+    tab.tabIndex = active || (other && tab.id === 'tab-research' && !selected.offsetWidth) ? 0 : -1;
     document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
   });
 };
-workspaceTabs.forEach((tab, index) => {
+matchMedia('(max-width: 720px)').addEventListener('change', () => {
+  selectWorkspace(document.querySelector('.workspace-tab.active'));
+});
+workspaceTabs.forEach(tab => {
   tab.addEventListener('click', () => selectWorkspace(tab));
   tab.addEventListener('keydown', (event) => {
+    const visible = workspaceTabs.filter(node => node.offsetWidth);
+    const index = visible.indexOf(tab);
     const nextIndex = {
-      ArrowLeft: (index - 1 + workspaceTabs.length) % workspaceTabs.length,
-      ArrowRight: (index + 1) % workspaceTabs.length,
+      ArrowLeft: (index - 1 + visible.length) % visible.length,
+      ArrowRight: (index + 1) % visible.length,
       Home: 0,
-      End: workspaceTabs.length - 1,
+      End: visible.length - 1,
     }[event.key];
     if (nextIndex === undefined) return;
     event.preventDefault();
-    selectWorkspace(workspaceTabs[nextIndex]);
-    workspaceTabs[nextIndex].focus();
+    selectWorkspace(visible[nextIndex]);
+    visible[nextIndex].focus();
   });
 });
 

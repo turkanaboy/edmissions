@@ -8,7 +8,7 @@ import { keepArticleTitle, pollOnce } from '../server/poller.js';
 import { bootApp, login, stubFetch } from './helpers.js';
 
 const RSS = `<?xml version="1.0"?><rss version="2.0"><channel><title>Test</title>
-<item><title>FAFSA delays reshape yield models</title><link>https://ex.com/fafsa</link><description>Financial aid timelines slip.</description><pubDate>Wed, 08 Jul 2026 10:00:00 GMT</pubDate></item>
+<item><title>FAFSA delays reshape yield models</title><link>https://ex.com/fafsa</link><description>Financial aid timelines slip.</description><pubDate>${new Date(Date.now() - 864e5).toUTCString()}</pubDate></item>
 <item><title>New dining hall opens downtown</title><link>https://ex.com/dining</link><description>Tasty.</description></item>
 </channel></rss>`;
 

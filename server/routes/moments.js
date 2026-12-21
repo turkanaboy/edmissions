@@ -21,6 +21,7 @@ const verificationStale = (verifiedAt) => {
 export const momentRecord = (row) => row ? {
   ...row,
   channels: parseChannels(row.channels),
+  outreach_date: new Date(Date.parse(row.moment_date) - row.lead_days * 864e5).toISOString().slice(0, 10),
   verification_stale: verificationStale(row.verified_at),
 } : null;
 
@@ -63,15 +64,23 @@ function validateMoment(body, res) {
 }
 
 export function seedMoments(db, config) {
-  if (db.prepare('SELECT value FROM app_meta WHERE key = ?').get(SEED_KEY)) return;
+  // v1 tracked the whole batch. Its missing rows were deliberately deleted.
+  const legacy = db.prepare('SELECT value FROM app_meta WHERE key = ?').get(SEED_KEY);
+  const remember = db.prepare('INSERT OR IGNORE INTO app_meta (key, value) VALUES (?, ?)');
+  const original = new Set([
+    'fall-2026-deposit-deadline', 'fall-2026-billing-statements', 'fall-2026-billing-deadline',
+    'fall-2026-welcome-week', 'fall-2026-classes-start', 'fall-2026-excelsior-deadline', 'fafsa-2027-28-opens',
+  ]);
   const insert = db.prepare(
     `INSERT INTO enrollment_moments
      (seed_key, name, moment_date, audience, lead_days, channels, notes, source_url, verified_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(seed_key) DO NOTHING`
   );
   db.exec('BEGIN');
   try {
     for (const moment of config.content.enrollmentMoments || []) {
+      if (legacy && original.has(moment.seed_key)) continue;
+      if (!remember.run(`moment:${moment.seed_key}`, 'complete').changes) continue;
       insert.run(
         moment.seed_key,
         moment.name,
@@ -84,7 +93,7 @@ export function seedMoments(db, config) {
         moment.verified_at
       );
     }
-    db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?)').run(SEED_KEY, 'complete');
+    remember.run(SEED_KEY, 'complete');
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');

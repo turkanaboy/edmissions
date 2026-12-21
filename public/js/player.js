@@ -8,6 +8,10 @@ const state = { mode: 'off', queue: [], index: -1, fallback: null, loading: fals
 const root = document.getElementById('player-root');
 const listeners = new Set();
 let errorStreak = 0;
+let query = '';
+const mini = document.getElementById('mini-toggle');
+const toggle = document.getElementById('music-toggle');
+const panel = document.getElementById('panel-player');
 let opId = 0; // bumps on each mode switch / search so a stale fetch can't overwrite the queue
 
 export function onPlayerEvent(fn) {
@@ -21,31 +25,41 @@ async function play(i, focusKey) {
   if (state.mode === 'off') return;
   if (!state.queue.length) return;
   state.index = ((i % state.queue.length) + state.queue.length) % state.queue.length;
+  const op = ++opId;
+  state.failed = false;
   audio.src = current().audio;
   try {
     await audio.play();
   } catch {
-    /* autoplay guard or dead stream; the error handler advances */
+    if (op === opId) state.failed = true;
   }
+  if (op !== opId) return;
   render(focusKey);
   emit('track');
 }
 
 audio.addEventListener('playing', () => {
   errorStreak = 0;
+  state.failed = false;
   render();
 });
 audio.addEventListener('pause', () => render());
 audio.addEventListener('ended', () => play(state.index + 1));
 audio.addEventListener('error', () => {
   errorStreak += 1;
+  if (state.mode === 'off') return;
   if (state.queue.length > 1 && errorStreak < state.queue.length) play(state.index + 1);
+  else { state.failed = true; render(); }
 });
 
 export async function setMode(mode) {
   const myOp = ++opId;
   errorStreak = 0;
+  const startSearch = state.mode === 'off' && state.queue.length && state.searchResults;
   state.mode = mode;
+  audio.pause();
+  state.failed = false;
+  state.searchResults = false;
   document.querySelectorAll('#mode-bar button').forEach((b) => {
     b.classList.toggle('active', b.dataset.mode === mode);
     b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
@@ -56,12 +70,14 @@ export async function setMode(mode) {
     state.queue = [];
     state.index = -1;
     state.fallback = null;
-    audio.pause();
     audio.removeAttribute('src');
     audio.load();
     render();
     return;
   }
+  if (startSearch) return play(Math.max(0, state.index));
+  state.queue = [];
+  state.index = -1;
   state.loading = true;
   render();
   try {
@@ -88,6 +104,11 @@ export async function setMode(mode) {
 async function runSearch(q) {
   const myOp = ++opId;
   errorStreak = 0;
+  audio.pause();
+  state.index = -1;
+  state.failed = false;
+  state.searchResults = false;
+  state.queue = [];
   state.loading = true;
   render('music-search');
   try {
@@ -96,7 +117,8 @@ async function runSearch(q) {
     state.queue = result.tracks;
     state.fallback = result.source === 'local' ? 'local library' : null;
     state.loading = false;
-    if (state.queue.length) await play(0, 'music-search');
+    state.searchResults = true;
+    if (state.queue.length && state.mode !== 'off') await play(0, 'music-search');
     else render('music-search');
   } catch (err) {
     if (myOp !== opId) return;
@@ -112,11 +134,21 @@ function render(focusKey) {
   const upNext = state.queue.slice(state.index + 1, state.index + 4);
   const emptyMessage = state.loading
     ? 'Tuning in…'
-    : state.mode === 'off'
+    : state.mode === 'off' && state.searchResults
+      ? state.queue.length ? 'Choose a mode to play these results.' : 'No tracks found.'
+    : state.mode === 'off' && !state.fallback
       ? 'Pick a mode to start the music.'
       : state.fallback
         ? `No tracks available — ${state.fallback}.`
         : 'No tracks found for this mode.';
+  const mode = document.querySelector('#mode-bar .active').textContent;
+  const label = document.getElementById('music-label');
+  label.textContent = state.mode === 'off' ? 'Music off' : state.loading ? 'Tuning in…'
+    : state.failed ? 'Playback stopped' : track ? track.name : 'No tracks';
+  toggle.title = track ? `${mode} · ${track.name} by ${track.artist}` : 'Music and visuals';
+  mini.hidden = !track || state.mode === 'off';
+  mini.textContent = audio.paused ? '▶' : 'Ⅱ';
+  mini.setAttribute('aria-label', audio.paused ? 'Resume music' : 'Pause music');
   mount(
     root,
     el(
@@ -131,7 +163,8 @@ function render(focusKey) {
         text: audio.paused ? '▶' : '⏸',
         onclick: () => {
           if (audio.paused) {
-            if (track) audio.play().catch(() => {});
+            if (state.mode === 'off') document.querySelector('[data-mode="intense"]').focus();
+            else if (track) audio.play().catch(() => { state.failed = true; render(); });
             else if (state.mode !== 'off') setMode(state.mode);
           } else audio.pause();
         },
@@ -159,13 +192,13 @@ function render(focusKey) {
           if (q) runSearch(q);
         },
       },
-      el('input', { name: 'q', 'aria-label': 'Search music', 'data-focus': 'music-search', placeholder: 'search open-source EDM…' }),
+      el('input', { name: 'q', value: query, oninput: e => { query = e.target.value; }, 'aria-label': 'Search music', 'data-focus': 'music-search', placeholder: 'search open-source EDM…' }),
       el('button', { class: 'btn', text: 'Go' })
     ),
     el(
       'div',
       { class: 'player-now' },
-      el('div', { class: 'player-group-label', text: 'Playing' }),
+      el('div', { class: 'player-group-label', text: state.failed ? 'Playback stopped · try another track' : audio.paused ? 'Player' : 'Playing' }),
       track
         ? el(
             'div',
@@ -189,7 +222,10 @@ function render(focusKey) {
               text: `${t.name} — ${t.artist}`,
               onclick: (e) => {
                 e.preventDefault();
-                play(state.index + 1 + i);
+                if (state.mode === 'off') {
+                  state.index = state.queue.indexOf(t);
+                  document.querySelector('[data-mode="intense"]').focus();
+                } else play(state.index + 1 + i);
               },
               })
             )
@@ -201,6 +237,15 @@ function render(focusKey) {
 }
 
 export function init() {
+  mini.onclick = () => root.querySelector('[data-focus="player-toggle"]').click();
+  toggle.onclick = () => {
+    panel.hidden = !panel.hidden;
+    toggle.setAttribute('aria-expanded', String(!panel.hidden));
+  };
+  document.getElementById('close-player').onclick = () => { toggle.click(); toggle.focus(); };
+  panel.addEventListener('keydown', event => {
+    if (event.key === 'Escape') document.getElementById('close-player').click();
+  });
   document.getElementById('mode-bar').addEventListener('click', (e) => {
     const mode = e.target.dataset?.mode;
     if (mode) setMode(mode); // the click is the user gesture that unlocks audio playback

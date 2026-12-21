@@ -8,14 +8,29 @@ const sourceLink = (label, source) =>
     ? el('a', { href: source.url, target: '_blank', rel: 'noopener noreferrer', text: label })
     : el('span', { text: label });
 
+let revision = 0;
 async function build(announceResult = true) {
+  const request = ++revision;
+  state.brief = null;
   state.loading = true;
   state.error = null;
   state.copied = false;
   render();
   try {
-    state.brief = await api('/api/brief');
+    const brief = await api('/api/brief');
+    if (request !== revision) return;
+    state.brief = brief;
+    const count = document.getElementById('brief-count');
+    const changed = Number(count.textContent) !== brief.selections.length;
+    count.textContent = brief.selections.length;
+    if (changed) {
+      count.classList.add('changed');
+      count.onanimationend = () => count.classList.remove('changed');
+    }
+    count.hidden = !brief.selections.length;
   } catch (err) {
+    if (request !== revision) return;
+    document.getElementById('brief-count').hidden = true;
     state.error = err.message;
   }
   state.loading = false;
@@ -26,7 +41,6 @@ async function build(announceResult = true) {
 async function removeSelection(selection) {
   try {
     await api(`/api/brief-selections/${selection.id}`, { method: 'DELETE' });
-    await build(false);
     announce('Selection removed from the AVP Brief.');
   } catch (err) {
     state.error = err.message;
@@ -36,7 +50,9 @@ async function removeSelection(selection) {
 
 async function copy() {
   try {
-    await navigator.clipboard.writeText(state.brief.markdown);
+    const current = state.brief;
+    await navigator.clipboard.writeText(current.markdown);
+    if (current !== state.brief) return;
     state.copied = true;
     render();
     announce('AVP Brief copied.');
@@ -46,26 +62,33 @@ async function copy() {
   }
 }
 
+function decisionCopy(text) {
+  return el('p', { class: 'decision-copy' }, ...text.split(/(https?:\/\/[^\s]+)/i).map((part, index) =>
+    index % 2 ? sourceLink(part, { url: part }) : part
+  ));
+}
+
 const empty = (text) => el('p', { class: 'muted', text });
 
 function preview() {
   const brief = state.brief;
   return el('article', { class: 'brief-preview' },
     el('header', {},
-      el('span', { class: 'eyebrow', text: 'On-demand briefing' }),
       el('h3', { text: 'AVP Enrollment Brief' }),
       el('p', { class: 'meta', text: `Assembled ${new Date(brief.assembled_at).toLocaleString()}` })
     ),
     el('section', {},
       el('h4', { text: 'Selected signals and research' }),
-      !brief.selections.length ? empty('Nothing selected.') : null,
+      !brief.selections.length ? empty('Use “Add to AVP Brief” on a research answer or choose “Use this” on a headline.') : null,
       ...brief.selections.map((selection) =>
         el('div', { class: 'brief-row' },
           el('div', {},
             sourceLink(selection.source_context.title || selection.body, selection.source_context),
-            selection.source_context.excerpt || selection.body
-              ? el('p', { text: selection.source_context.excerpt || selection.body })
-              : null
+            selection.summary ? decisionCopy(selection.summary) : null,
+            selection.source_context.decision && selection.body ? el('details', { class: 'full-memo' },
+              el('summary', { text: 'Full research memo' }),
+              el('p', { class: 'decision-copy', text: selection.body })
+            ) : null
           ),
           el('button', {
             class: 'btn-icon brief-selection-remove',
@@ -140,5 +163,6 @@ function render() {
 }
 
 export function init() {
-  render();
+  document.addEventListener('edm:brief-changed', () => build(false));
+  build(false);
 }

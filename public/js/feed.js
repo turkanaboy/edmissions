@@ -4,6 +4,7 @@ import { normalizeArticleSource } from './source-context.js';
 
 const root = document.getElementById('feed-root');
 const state = { starredOnly: false, lane: 'all', articles: [], status: [], loading: true, error: null, polledOnEmpty: false };
+const filter = document.getElementById('feed-filter');
 const lanes = [
   ['all', 'All lanes'],
   ['campus', 'SUNY Delhi'],
@@ -98,7 +99,8 @@ function articleRow(a) {
       el('span', { class: 'pill', style: 'margin-left:.45rem', text: laneLabels[a.lane] || 'National' }),
       a.score > 0 ? el('span', { class: 'pill badge', style: 'margin-left:.45rem', text: 'enrollment' }) : null
     ),
-    a.excerpt ? el('div', { class: 'meta muted', text: a.excerpt }) : null,
+    a.excerpt ? el('details', { class: 'excerpt' },
+      el('summary', { text: 'Excerpt' }), el('p', { class: 'muted', text: a.excerpt })) : null,
     el('button', {
       class: 'text-button use-this',
       text: 'Use this →',
@@ -108,8 +110,11 @@ function articleRow(a) {
 }
 
 function render(focusKey) {
+  filter.textContent = state.filters ? 'Close filters' : state.starredOnly || state.lane !== 'all' ? 'Filtered ▾' : 'Filter ▾';
+  filter.setAttribute('aria-expanded', String(Boolean(state.filters)));
   mount(
     root,
+    el('div', { id: 'feed-filters', hidden: !state.filters },
     el(
       'div',
       { class: 'row', style: 'margin-bottom:.45rem' },
@@ -137,7 +142,7 @@ function render(focusKey) {
       }),
       el('button', { class: 'btn btn-ghost', style: 'margin-left:auto', text: '↻', title: 'Refresh', 'aria-label': 'Refresh headlines', 'data-focus': 'feed-refresh', onclick: () => load({ focusKey: 'feed-refresh', announceResult: true }) })
     ),
-    state.loading ? el('p', { class: 'muted', role: 'status', text: 'Fetching the latest headlines…' }) : null,
+
     el('div', { class: 'feed-lanes', 'aria-label': 'Signal lanes' },
       ...lanes.map(([value, label]) => el('button', {
         type: 'button',
@@ -151,6 +156,8 @@ function render(focusKey) {
         },
       }))
     ),
+    ),
+    state.loading ? el('p', { class: 'muted', role: 'status', text: 'Fetching the latest headlines…' }) : null,
     state.status.some((item) => !item.ok)
       ? el('details', { class: 'feed-status' },
           el('summary', { text: 'Source refresh issues' }),
@@ -163,11 +170,20 @@ function render(focusKey) {
     !state.loading && !state.error && !state.articles.length
       ? el('p', { class: 'muted', role: 'status', text: state.starredOnly ? 'Nothing starred yet.' : 'No recent headlines found.' })
       : null,
-    ...state.articles.map(articleRow)
+    ...state.articles.slice(0, state.expanded ? undefined : 3).map(articleRow),
+    state.articles.length > 3 && el('button', {
+      class: 'text-button feed-more', text: state.expanded ? 'Show top three' : `All headlines (${state.articles.length}) →`,
+      onclick: () => {
+        state.expanded = !state.expanded;
+        render();
+        if (!state.expanded) filter.focus();
+      },
+    })
   );
   restoreFocus(root, focusKey, state.starredOnly ? 'feed-starred' : 'feed-all');
 }
 
 export function init() {
+  filter.onclick = () => { state.filters = !state.filters; render(); };
   load();
 }

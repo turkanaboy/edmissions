@@ -51,6 +51,7 @@ export const currentSlateTable = () => state.slate;
 
 async function fetchSlate(event) {
   event.preventDefault();
+  state.connecting = true;
   state.busy = 'slate';
   state.error = '';
   render();
@@ -212,8 +213,10 @@ function render() {
   mount(
     root,
     state.error ? el('p', { class: 'error', role: 'alert', text: state.error }) : null,
-    slateSection(),
     sunySection(),
+    el('details', { class: 'slate-options', open: state.connecting || !!state.slate || !!state.error,
+      ontoggle: e => { if (e.target.isConnected) state.connecting = e.target.open; } },
+      el('summary', { text: 'Connect an aggregate Slate query' }), slateSection()),
     sourceSection()
   );
 }

@@ -1,4 +1,4 @@
-import { announce, api, el, mount, restoreFocus, capabilities } from './app.js';
+import { announce, api, el, mount, restoreFocus, capabilities, notify, selectWorkspace } from './app.js';
 import {
   addResponse,
   buildResearchHandoff,
@@ -8,26 +8,48 @@ import {
   recentResearchHistory,
 } from './research-chat-state.js';
 import { openWorkbench } from './workbench.js';
-import { normalizeResearchSource, questionContext, researchSourcesText } from './source-context.js';
+import { normalizeResearchSource, questionContext, researchMemo, decisionSections, researchWarnings } from './source-context.js';
 import { currentSlateTable } from './data.js';
 
 const root = document.getElementById('notes-root');
+const library = el('section', { class: 'library' });
+const thread = el('div', { class: 'thread' });
+const questionBox = el('textarea', {
+  rows: '2', 'aria-label': 'Research question', 'data-focus': 'research-question',
+  placeholder: 'Ask about an audience, a campaign or a budget decision…',
+  onkeydown: e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      askResearch();
+    }
+  },
+});
+const ask = el('button', { class: 'btn btn-neon', 'data-focus': 'research-ask', text: 'Ask', onclick: () => askResearch() });
+const attachment = el('div');
+const progress = el('div');
+let pending = false;
+let loadId = 0;
 // The research route rejects longer questions, and "Use this" excerpts can be 4,000 characters.
 const MAX_PREFILL_CONTEXT = 1200;
-const state = { notes: [], filterTag: null, editing: null, busy: false, error: null, question: '', chat: [], attachSlate: false };
+const state = { notes: [], filterTag: null, editing: null, busy: false, error: null, chat: [], attachSlate: false };
 // read at render time, not module-eval time — capabilities is filled during app init
 const subjects = () => capabilities.subjects || [];
 
 async function load(focusKey) {
+  const request = ++loadId;
   const qs = state.filterTag ? `?tag=${encodeURIComponent(state.filterTag)}` : '';
   try {
     const data = await api('/api/notes' + qs);
+    if (request !== loadId) return;
     state.notes = data.notes;
     state.error = null;
   } catch (err) {
+    if (request !== loadId) return;
     state.error = `Could not load notes: ${err.message}`;
   }
-  render(focusKey);
+  if (state.editing && !focusKey && library.lastElementChild) {
+    library.lastElementChild.replaceWith(listView());
+  } else render(focusKey);
 }
 
 async function saveEditing() {
@@ -38,7 +60,7 @@ async function saveEditing() {
   try {
     const payload = { body: n.body, tags: n.tags, article_id: n.article_id || null, source_context: n.source_context || {} };
     const saved = n.id ? await api(`/api/notes/${n.id}`, { method: 'PUT', body: JSON.stringify(payload) }) : await api('/api/notes', { method: 'POST', body: JSON.stringify(payload) });
-    state.editing = null;
+    if (state.editing === n) state.editing = null;
     state.busy = false;
     await load('new-note');
     announce('Note saved.');
@@ -68,7 +90,7 @@ async function summarize(note) {
   render('note-summarize');
   try {
     const updated = await api(`/api/notes/${note.id}/summarize`, { method: 'POST' });
-    state.editing = { ...updated };
+    if (state.editing === note) note.summary = updated.summary;
     state.busy = false;
     await load('note-summarize');
     announce('Summary ready.');
@@ -84,7 +106,8 @@ const attachableSlate = () => (capabilities.slateAi ? currentSlateTable() : null
 function responseProvenance(item) {
   return [
     item.evidence.length
-      ? el('details', { class: 'research-sources' },
+      ? el('details', { class: 'research-sources', open: item.sourcesOpen,
+          ontoggle: event => { if (event.target.isConnected) item.sourcesOpen = event.target.open; } },
           el('summary', { text: `Sources (${item.evidence.length})` }),
           el('ul', {}, ...item.evidence.map((source) => el('li', {},
             el('span', { text: `${source.label}: ${source.value}` }),
@@ -96,77 +119,95 @@ function responseProvenance(item) {
           )))
         )
       : null,
-    item.unsourced.length
-      ? el('p', {
-          class: 'research-unsourced',
-          text: `Not from a source, and may be the advisor's arithmetic. Verify before using: ${item.unsourced.join(', ')}`,
-        })
-      : null,
+    researchWarnings(item) ? el('p', { class: 'research-unsourced', text: researchWarnings(item) }) : null,
   ];
 }
 
-async function askResearch() {
-  const question = state.question.trim();
-  if (!question || state.busy) return;
-  state.busy = 'chat';
-  state.error = null;
-  render('research-question');
-  let added = false;
+function renderAttachment() {
+  const table = attachableSlate();
+  mount(attachment, table && el('label', { class: 'research-attach' },
+    el('input', { type: 'checkbox', checked: state.attachSlate,
+      onchange: e => { state.attachSlate = e.target.checked; } }),
+    el('span', { text: `Attach Slate (${table.row_count} rows) to this question only. OpenAI receives the table with small counts hidden. Answers and saved notes can repeat figures.` })
+  ));
+}
+
+async function askResearch(retry) {
+  const question = retry || questionBox.value.trim();
+  if (!question || pending) return;
+  if (question.length > 2000) return notify('Shorten the question to 2,000 characters.');
+  const history = state.chat.slice();
+  const slate = state.attachSlate ? attachableSlate() : null;
+  pending = true;
+  ask.disabled = true;
+  if (!retry) questionBox.value = '';
+  state.attachSlate = false;
+  renderAttachment();
+  questionBox.focus();
+  const start = Date.now();
+  const elapsed = el('span', { class: 'meta', text: 'Researching…' });
+  mount(progress, el('div', { class: 'pending' }, el('strong', { text: question }), elapsed));
+  const timer = setInterval(() => {
+    elapsed.textContent = `Researching · ${Math.floor((Date.now() - start) / 1000)}s · Data requests can take a couple of minutes.`;
+  }, 1000);
   try {
-    const slate = state.attachSlate ? attachableSlate() : null;
     const { answer, ...provenance } = await api('/api/research/chat', {
       method: 'POST',
-      body: JSON.stringify({
-        question,
-        history: recentResearchHistory(state.chat),
-        ...(slate ? { slate: { columns: slate.columns, rows: slate.rows } } : {}),
-      }),
+      body: JSON.stringify({ question, history: recentResearchHistory(history),
+        ...(slate ? { slate: { columns: slate.columns, rows: slate.rows } } : {}) }),
     });
-    state.chat = addResponse(state.chat, question, answer, { ...provenance, usedSlate: Boolean(slate) });
-    state.question = '';
-    state.attachSlate = false;
-    added = true;
+    const item = addResponse(history, question, answer, { ...provenance, usedSlate: Boolean(slate) }).at(-1);
+    state.chat.push(item);
+    mount(progress);
+    renderThread(item);
+    if (root.closest('[hidden]')) notify('Research ready', 'View answer', () => selectWorkspace('research'));
+    else announce('Research response ready.');
   } catch (err) {
-    state.error = `Research failed: ${err.message}`;
+    mount(progress, el('div', { class: 'pending' },
+      el('strong', { text: question }),
+      el('p', { class: 'error', role: 'alert', text: `${err.message}${slate ? ' Select Slate again to include it on retry.' : ''}` }),
+      el('div', { class: 'row' },
+        el('button', { class: 'btn', text: 'Retry', onclick: () => askResearch(question) }),
+        el('button', { class: 'btn btn-ghost', text: 'Edit question', onclick: () => {
+          questionBox.value = [question, questionBox.value].filter(Boolean).join('\n\n');
+          mount(progress);
+          questionBox.focus();
+        } }))));
+  } finally {
+    clearInterval(timer);
+    pending = false;
+    ask.disabled = false;
   }
-  state.busy = false;
-  render('research-question');
-  if (added) announce('Research response ready.');
-  if (added) root.querySelector('.chat-response:last-of-type')?.scrollIntoView({ block: 'nearest' });
 }
 
 async function saveAnswer(item) {
   if (item.saved || item.saving) return;
   item.saving = true;
   state.error = null;
-  const itemIndex = state.chat.indexOf(item);
-  render(`research-clear-${itemIndex}`);
-  const saved = await api('/api/notes', {
-    method: 'POST',
-    body: JSON.stringify({
-      body: [item.question, item.answer, researchSourcesText(item.evidence)].filter(Boolean).join('\n\n'),
-      tags: ['admissions'],
-    }),
-  }).catch(() => null);
-  if (!saved) {
+  renderThread();
+  try {
+    const saved = await api('/api/notes', {
+      method: 'POST',
+      body: JSON.stringify({ body: `${item.question}\n\n${researchMemo(item)}`, tags: ['admissions'] }),
+    });
+    state.chat = markResponseSaved(state.chat, item);
+    noteCreated(saved);
+  } catch (error) {
     item.saving = false;
-    state.error = 'Could not save this response — try again.';
-    render(`research-save-${itemIndex}`);
-    return;
+    notify(`Could not save response. ${error.message}`);
   }
-  state.chat = markResponseSaved(state.chat, item);
-  await load(`research-clear-${itemIndex}`);
-  announce('Research response saved to notes.');
+  renderThread();
 }
 
 async function continueInChatGpt() {
+  if (hasSlateData(state.chat)) return;
   window.open('https://chatgpt.com/', '_blank', 'noopener,noreferrer');
   try {
-    await navigator.clipboard.writeText(buildResearchHandoff(state.chat, state.question));
+    await navigator.clipboard.writeText(buildResearchHandoff(state.chat, questionBox.value));
     announce('Conversation copied. Paste it into the new ChatGPT chat.');
   } catch {
     state.error = 'ChatGPT opened, but the conversation could not be copied. Check clipboard permission and try again.';
-    render('research-handoff');
+    notify(state.error);
   }
 }
 
@@ -182,8 +223,11 @@ document.addEventListener('edm:add-to-note', async (e) => {
     // don't stomp an open unsaved draft — the note is saved regardless; only
     // steal the editor when it's free
     if (!state.editing) state.editing = { ...saved };
-    await load('new-note');
-    announce('Article added to notes.');
+    if (state.editing?.id === saved.id) {
+      selectWorkspace('research');
+      render('note-body');
+    }
+    noteCreated(saved);
   } catch (err) {
     state.error = `Could not add article to notes: ${err.message}`;
     render('new-note');
@@ -201,13 +245,12 @@ document.addEventListener('edm:prefill-research', (event) => {
     source.excerpt ? `Context: ${questionContext(source.excerpt, MAX_PREFILL_CONTEXT)}` : '',
     source.url ? `Source: ${source.url}` : '',
   ].filter(Boolean).join('\n');
-  state.question = state.question ? `${state.question}\n\n${prompt}` : prompt;
-  render('research-question');
+  questionBox.value = [questionBox.value, prompt].filter(Boolean).join('\n\n');
 });
 
 document.addEventListener('edm:slate-updated', () => {
   state.attachSlate = false;
-  if (!state.editing) render();
+  renderAttachment();
 });
 
 function editorView() {
@@ -228,7 +271,7 @@ function editorView() {
       : null,
     el('textarea', {
       rows: '9',
-      'aria-label': 'Note body',
+      'aria-label': 'Note body', 'data-focus': 'note-body', disabled: state.busy,
       text: n.body,
       oninput: (e) => {
         n.body = e.target.value;
@@ -242,7 +285,7 @@ function editorView() {
           type: 'button',
           class: `pill${n.tags.includes(s) ? ' active' : ''}`,
           'aria-pressed': String(n.tags.includes(s)),
-          'data-focus': `tag-${s}`,
+          'data-focus': `tag-${s}`, disabled: state.busy,
           text: s,
           onclick: () => {
             n.tags = n.tags.includes(s) ? n.tags.filter((t) => t !== s) : [...n.tags, s];
@@ -265,11 +308,11 @@ function editorView() {
             onclick: () => summarize(n),
           })
         : null,
-      n.id ? el('button', { class: 'btn btn-ghost', text: 'Delete', onclick: () => removeNote(n.id) }) : null,
+      n.id ? el('button', { class: 'btn btn-ghost', text: 'Delete', disabled: state.busy, onclick: () => removeNote(n.id) }) : null,
       el('button', {
         class: 'btn btn-ghost',
         style: 'margin-left:auto',
-        text: 'Close',
+        text: 'Close', disabled: state.busy,
         onclick: () => {
           state.editing = null;
           state.error = null;
@@ -280,104 +323,123 @@ function editorView() {
   );
 }
 
+function useAnswer(item, button) {
+  try {
+    openWorkbench(normalizeResearchSource(item), button, {
+      memo: `${item.question}\n\n${researchMemo(item)}`, usedSlate: item.usedSlate,
+    });
+  } catch (error) { notify(error.message); }
+}
+
+async function addDecision(item) {
+  if (item.queuing) return;
+  item.queuing = true;
+  renderThread();
+  try {
+    const saved = await api('/api/brief-selections', {
+      method: 'POST',
+      body: JSON.stringify({ body: `${item.question}\n\n${researchMemo(item)}`, source_context: normalizeResearchSource(item) }),
+    });
+    item.selectionId = saved.id;
+    notify('Added to AVP Brief', 'View brief', () => selectWorkspace('brief'));
+  } catch (error) { notify(error.message); }
+  finally { item.queuing = false; renderThread(); }
+}
+
+async function createFollowUp(item) {
+  if (item.creating || item.taskId) return;
+  item.creating = true;
+  renderThread();
+  try {
+    const source = normalizeResearchSource(item);
+    const needed = decisionSections(item.answer).find(s => /^Unknowns and inputs needed$/i.test(s.title));
+    const text = needed && needed.text.length <= 180 ? needed.text : `Follow up on ${source.title}`;
+    const task = await api('/api/tasks', { method: 'POST', body: JSON.stringify({ text, source_context: source }) });
+    item.taskId = task.id;
+    document.dispatchEvent(new CustomEvent('edm:task-created', { detail: task }));
+  } catch (error) { notify(error.message); }
+  finally { item.creating = false; renderThread(); }
+}
+
+function answerView(item, fresh) {
+  const sections = decisionSections(item.answer);
+  const lead = sections[0];
+  const standard = lead.title.toLowerCase() === 'verdict';
+  const queued = Boolean(item.selectionId);
+  const busy = item.creating || item.saving || item.queuing;
+  return el('article', { class: `chat-response${fresh ? ' arrive' : ''}` },
+    el('strong', { class: 'asked', text: item.question }),
+    el(standard ? 'h3' : 'p', { class: standard ? 'verdict' : '', text: lead.text }),
+    ...responseProvenance(item),
+    el('div', { class: 'answer-actions row' },
+      el('button', { class: 'btn btn-neon', text: queued ? 'View AVP Brief →' : item.queuing ? 'Adding…' : 'Add to AVP Brief',
+        disabled: busy, onclick: () => queued ? selectWorkspace('brief') : addDecision(item) }),
+      el('button', { class: 'btn', text: item.taskId ? 'Follow-up created' : item.creating ? 'Creating…' : 'Create follow-up',
+        disabled: Boolean(item.taskId || busy), onclick: () => createFollowUp(item) }),
+      el('button', { class: 'btn', text: item.saving ? 'Saving…' : item.saved ? 'Saved to notes' : 'Save to notes',
+        disabled: item.saved || busy, onclick: () => saveAnswer(item) }),
+      el('button', { class: 'btn', text: 'Use this', disabled: busy, onclick: event => useAnswer(item, event.currentTarget) }),
+      el('button', { class: 'btn btn-ghost', text: 'Clear response', disabled: busy,
+        title: item.saved ? 'Remove from chat and keep the saved note' : 'Remove from chat',
+        onclick: () => { state.chat = clearResponse(state.chat, item); renderThread(); questionBox.focus(); } })
+    ),
+    ...sections.slice(1).map(section => el('section', { class: 'decision-section' },
+      el('h4', { text: section.title }), el('p', { text: section.text })))
+  );
+}
+
+function renderThread(fresh) {
+  const restricted = hasSlateData(state.chat);
+  mount(thread, ...state.chat.map(item => answerView(item, item === fresh)).reverse(),
+    state.chat.length && el('div', { class: 'handoff row' },
+      el('button', { class: 'btn', text: 'Copy chat with sources', disabled: restricted, onclick: async () => {
+        if (hasSlateData(state.chat)) return;
+        try {
+          await navigator.clipboard.writeText(buildResearchHandoff(state.chat));
+          notify('Conversation and sources copied.');
+        } catch { notify('Clipboard unavailable. Select the response to copy it.'); }
+      } }),
+      el('button', { class: 'text-button', text: 'Continue in ChatGPT ↗', disabled: restricted, onclick: continueInChatGpt }),
+      el('span', { class: 'muted', text: restricted
+        ? 'External handoff is unavailable while this chat includes Slate-derived responses.'
+        : 'Review before pasting into Copilot or Word.' })
+    )
+  );
+}
+
+function researchView() {
+  return el('section', { class: 'research-chat', 'aria-label': 'Research assistant' },
+    el('div', { class: 'desk-caption', text: 'SUNY Delhi  /  Research desk' }),
+    el('h2', { text: 'What decision are you weighing?' }),
+    el('div', { class: 'chat-composer' }, questionBox, ask),
+    el('div', { class: 'example-line' },
+      el('button', { class: 'text-button', text: 'Try the NYC nursing ad example ↗', onclick: () => {
+        const example = 'Should we buy NYC subway ads for nursing at SUNY Delhi? Compare campus and online audiences and suggest a cheaper test.';
+        if (!questionBox.value.includes(example)) questionBox.value = [questionBox.value, example].filter(Boolean).join('\n\n');
+        questionBox.focus();
+      } }),
+      el('span', { class: 'meta', text: 'Market data available for nursing' })
+    ), attachment, progress, thread);
+}
+
 function listView() {
-  return el(
-    'div',
-    {},
-    capabilities.ai
-      ? el(
-          'section',
-          { class: 'research-chat', 'aria-label': 'Research assistant' },
-          el('div', { class: 'chat-heading' },
-            el('div', {}, el('h3', { text: 'Ask the research desk' }), el('p', { text: 'Get practical enrollment ideas, then keep the useful responses as notes.' })),
-            el('span', { class: 'pulse-dot', 'aria-hidden': 'true' })
-          ),
-          el('div', { class: 'chat-composer' },
-            el('textarea', {
-              rows: '2',
-              'aria-label': 'Research question',
-              'data-focus': 'research-question',
-              placeholder: 'What are good ways a technical college can recruit in New York State?',
-              text: state.question,
-              oninput: (e) => (state.question = e.target.value),
-              onkeydown: (e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                  e.preventDefault();
-                  askResearch();
-                }
-              },
-            }),
-            el('button', { class: 'btn btn-neon', 'data-focus': 'research-ask', text: state.busy === 'chat' ? 'Thinking…' : 'Ask', disabled: state.busy ? '' : undefined, onclick: askResearch })
-          ),
-          attachableSlate()
-            ? el('label', { class: 'research-attach' },
-                el('input', {
-                  type: 'checkbox',
-                  'data-focus': 'research-attach',
-                  checked: state.attachSlate ? '' : undefined,
-                  onchange: (e) => (state.attachSlate = e.target.checked),
-                }),
-                el('span', { text: `Attach Slate table (${attachableSlate().row_count} rows) to this question. It goes to OpenAI with small counts hidden, and isn't saved here.` })
-              )
-            : null,
-          state.busy === 'chat' ? el('p', { class: 'muted', role: 'status', text: 'Researching. Answers that pull data can take a couple of minutes.' }) : null,
-          state.error ? el('p', { class: 'error', role: 'alert', text: state.error }) : null,
-          ...state.chat.map((item, index) => el('article', { class: 'chat-response' },
-            el('strong', { text: item.question }),
-            el('p', { text: item.answer }),
-            ...responseProvenance(item),
-            el('div', { class: 'row' },
-              el('button', {
-                class: 'btn btn-ghost',
-                'data-focus': `research-save-${index}`,
-                text: item.saving ? 'Saving…' : item.saved ? 'Saved to notes' : 'Save response to notes',
-                disabled: item.saved || item.saving ? '' : undefined,
-                onclick: () => saveAnswer(item),
-              }),
-              el('button', {
-                class: 'btn btn-ghost',
-                'data-focus': `research-clear-${index}`,
-                text: 'Clear response',
-                title: item.saved ? 'Remove from chat; the saved note is kept' : 'Remove from chat',
-                disabled: item.saving ? '' : undefined,
-                onclick: () => {
-                  state.chat = clearResponse(state.chat, item);
-                  render('research-question');
-                },
-              }),
-              el('button', {
-                class: 'btn btn-ghost',
-                text: 'Use this',
-                onclick: (event) => openWorkbench(normalizeResearchSource(item), event.currentTarget),
-              })
-            )
-          )),
-          state.chat.length
-            ? el(
-                'div',
-                { class: 'row', style: 'margin-top:.72rem; flex-wrap:wrap' },
-                el('button', {
-                  class: 'btn',
-                  'data-focus': 'research-handoff',
-                  text: 'Continue in ChatGPT ↗',
-                  title: 'Copy this conversation and open a new ChatGPT chat',
-                  disabled: hasSlateData(state.chat) ? '' : undefined,
-                  onclick: continueInChatGpt,
-                }),
-                el('span', {
-                  class: 'muted',
-                  text: hasSlateData(state.chat)
-                    ? 'Unavailable because this chat used Slate data. Clear those responses to continue there.'
-                    : 'Copies this chat so you can paste it there.',
-                })
-              )
-            : null
-        )
-      : null,
-    capabilities.ai ? el('div', { class: 'notes-divider' }, el('span', { text: 'Saved notes' })) : null,
+  return el('div', {},
+    el('div', { class: 'row library-title' },
+      el('h3', { text: state.filterTag ? `Notes · ${state.filterTag}` : 'Saved notes' }),
+      el('button', { class: 'text-button', 'aria-expanded': String(Boolean(state.showTags)), text: state.showTags ? 'Hide tags' : 'Filter by tag',
+        'data-focus': 'tags', onclick: () => { state.showTags = !state.showTags; render('tags'); } }),
+      el('button', {
+        class: 'btn', 'data-focus': 'new-note', text: '+ note', disabled: Boolean(state.editing),
+        onclick: () => {
+          state.editing = { body: '', tags: state.filterTag ? [state.filterTag] : [], article_id: null };
+          render('note-body');
+        },
+      })
+    ),
+    state.error && !state.editing ? el('p', { class: 'error', role: 'alert', text: state.error }) : null,
     el(
       'div',
-      { class: 'row', style: 'flex-wrap:wrap; margin-bottom:.45rem' },
+      { class: 'row', hidden: !state.showTags, style: 'flex-wrap:wrap; margin-bottom:.45rem' },
       el('button', {
         type: 'button',
         class: `pill${state.filterTag ? '' : ' active'}`,
@@ -396,29 +458,23 @@ function listView() {
           onclick: () => { state.filterTag = s; load(`filter-${s}`); },
         })
       ),
-      el('button', {
-        class: 'btn',
-        'data-focus': 'new-note',
-        style: 'margin-left:auto',
-        text: '+ note',
-        onclick: () => {
-          state.editing = { body: '', tags: state.filterTag ? [state.filterTag] : [], article_id: null };
-          render();
-        },
-      })
     ),
     !state.notes.length ? el('p', { class: 'muted', role: 'status', text: 'Nothing captured yet — paste research or add an article from the feed.' }) : null,
     ...state.notes.map((n) =>
       el(
         'div',
-        { class: 'list-item' },
+        { class: 'list-item', 'data-note': String(n.id) },
         el('a', {
           href: '#',
           text: n.body.split('\n')[0].slice(0, 80) || '(empty note)',
           onclick: (e) => {
             e.preventDefault();
+            if (state.editing) {
+              notify('Save or close the open note first.');
+              return;
+            }
             state.editing = { ...n };
-            render();
+            render('note-body');
           },
         }),
         el(
@@ -434,10 +490,39 @@ function listView() {
 }
 
 function render(focusKey) {
-  mount(root, state.editing ? editorView() : listView());
-  restoreFocus(root, focusKey, 'new-note');
+  mount(library, state.editing && editorView(), listView());
+  restoreFocus(library, focusKey, 'new-note');
+}
+
+async function noteCreated(saved) {
+  const reveal = async () => {
+    selectWorkspace('research');
+    state.filterTag = null;
+    await load();
+    const row = library.querySelector(`[data-note="${saved.id}"]`);
+    (row || library).scrollIntoView({ block: 'center' });
+    row?.querySelector('a')?.focus({ preventScroll: true });
+  };
+  await load();
+  library.querySelector(`[data-note="${saved.id}"]`)?.classList.add('changed');
+  notify('Saved to notes', 'View all', reveal);
 }
 
 export function init() {
+  document.addEventListener('edm:note-created', event => noteCreated(event.detail));
+  document.addEventListener('edm:brief-changed', ({ detail }) => {
+    if (detail.method === 'DELETE' && detail.path.startsWith('/api/tasks/')) {
+      for (const item of state.chat) if (detail.path === `/api/tasks/${item.taskId}`) item.taskId = null;
+      renderThread();
+      return;
+    }
+    if (!detail.path.startsWith('/api/brief-selections/')) return;
+    for (const item of state.chat) {
+      if (detail.path === `/api/brief-selections/${item.selectionId}`) item.selectionId = null;
+    }
+    renderThread();
+  });
+  mount(root, capabilities.ai && researchView(), library);
+  renderAttachment();
   load();
 }

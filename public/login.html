@@ -27,12 +27,16 @@
     if (themeColor && backgroundColor) themeColor.content = backgroundColor;
 
     const video = document.getElementById('login-video');
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    function syncVideo() {
+      if (motion.matches || document.hidden) { video.pause(); return; }
       const source = video.querySelector('source');
-      source.src = source.dataset.src;
-      video.load();
+      if (!source.src) { source.src = source.dataset.src; video.load(); }
       video.play().catch(() => {});
     }
+    motion.addEventListener('change', syncVideo);
+    document.addEventListener('visibilitychange', syncVideo);
+    syncVideo();
     const form = document.getElementById('login-form');
     const err = document.getElementById('login-error');
     form.addEventListener('submit', async (e) => {

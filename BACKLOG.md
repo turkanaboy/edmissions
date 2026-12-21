@@ -1,14 +1,16 @@
 # EDMissions Product Backlog
 
-Updated: November 5, 2026
+Updated December 20, 2026
 
 This backlog keeps EDMissions focused as a personal communications dashboard for SUNY Delhi. Items are ordered by usefulness and dependency, not by implementation size.
 
-## Accepted
+## Implemented workflows
+
+These sections preserve the original acceptance criteria. The December changes are local pending release. Browser coverage uses fixtures.
 
 ### P0 — Campaign Preflight
 
-**Status:** Approved
+**Implemented.** Validate review warnings on a real campaign.
 
 Add a final check before a campaign is copied or exported. It should flag:
 
@@ -24,7 +26,7 @@ Add a final check before a campaign is copied or exported. It should flag:
 
 ### P0 — Signal Feeds and “Use This” Workbench
 
-**Status:** Approved
+**Implemented.** Check live freshness across all four lanes.
 
 Expand the current news feed into four ranked source lanes:
 
@@ -49,7 +51,7 @@ Every signal should preserve its title, publisher, publication date, URL, excerp
 
 ### P1 — Audience Lanes
 
-**Status:** Approved
+**Implemented.** Test the defaults with a real segmented campaign.
 
 Let the same campaign idea be shaped for reusable audience lanes such as:
 
@@ -70,7 +72,7 @@ Each lane should supply a small set of communication defaults—priorities, tone
 
 ### P1 — Enrollment Moments
 
-**Status:** Approved
+**Implemented.** Check the next official cycle before reuse.
 
 Add a compact planning view for recurring enrollment moments: application pushes, accepted-student communication, FAFSA and aid reminders, deposit periods, orientation, move-in, and melt prevention.
 
@@ -82,7 +84,7 @@ Each moment should show the intended audience, recommended lead time, suggested 
 
 ### P1 — AVP Brief
 
-**Status:** Approved
+**Implemented.** Confirm the exported format works for the AVP.
 
 Create a concise, printable briefing view for AVP Nazely that brings together:
 
@@ -98,7 +100,7 @@ Items added through “Use This” should retain their source links. The brief s
 
 **Proof:** The brief can be assembled from live dashboard items without retyping and prints cleanly.
 
-## Discovery Approved
+## Data features and discovery
 
 ### Data Command Center
 
@@ -111,7 +113,7 @@ The first version should answer useful enrollment questions without becoming a s
 
 2. **Program Opportunity**
    Connect SUNY Delhi programs to New York occupational demand, projected openings, wages, and typical education requirements.
-   **First slice in progress:** the research desk advises on nursing decisions with sourced data ([plan](docs/plans/2026-11-05-001-feat-research-hub-nursing-advisor-plan.md)).
+   **First slice implemented.** The research desk advises on nursing decisions with sourced data ([plan](docs/plans/2026-11-05-001-feat-research-hub-nursing-advisor-plan.md)).
 
 3. **Market Opportunity**
    Show relevant county and regional demographics, educational attainment, migration, high-school origin, and adult-learner indicators.
@@ -122,11 +124,11 @@ The first version should answer useful enrollment questions without becoming a s
 5. **Enrollment Environment**
    Surface a small set of external indicators that can be sent to Research, a campaign, or the AVP Brief through the same “Use This” action.
 
-#### Slate pilot
+#### Slate approval status
 
-Start with a manually uploaded aggregate CSV from a saved Slate query. Use counts only—no names, email addresses, student IDs, birth dates, application narratives, or row-level student records.
+The original pilot proposed local CSV upload. The implementation accepts a manually entered aggregate web service URL returning JSON or CSV. It does not store the endpoint or raw table in SQLite.
 
-Do not connect directly to Slate until the aggregate pilot is demonstrably useful and SUNY Delhi has approved credentials, data retention, access controls, and a FERPA review. Slate supports later expansion through exports, scheduled file transfers, web services, and APIs.
+SUNY Delhi owns approval of the query, access, retention and review process. Institutional approval is unconfirmed in this repository. Use synthetic data for testing and leave AI attachment disabled until separately approved. Do not use student records. Saved answers, tasks and brief selections may repeat derived figures.
 
 #### Public data candidates
 
@@ -138,7 +140,7 @@ Do not connect directly to Slate until the aggregate pilot is demonstrably usefu
 - U.S. Bureau of Labor Statistics: labor force, employment, wage, and industry series
 - U.S. Census Bureau and ACS: population, age, attainment, income, migration, and county-level context
 
-**Decision gate:** Validate the questions and the aggregate Slate export before choosing charts, scheduled ingestion, or a direct integration.
+Validate the questions and approval status before extending the direct integration, adding charts or scheduling ingestion.
 
 ## Not Planned
 
@@ -146,14 +148,11 @@ Do not connect directly to Slate until the aggregate pilot is demonstrably usefu
 
 Skipped at the user’s request. Revisit only if event follow-up becomes a repeated workflow.
 
-## Suggested Delivery Order
+## Next validation
 
-1. Campaign Preflight
-2. Source lanes and the shared “Use This” data handoff
-3. Audience Lanes
-4. Enrollment Moments
-5. AVP Brief
-6. Data Command Center aggregate pilot
+1. Have the AVP try the nursing subway question and check the evidence without guidance.
+2. Confirm whether the copied brief works in her normal workflow, including which caveats survive pasting.
+3. After a week, check whether she returned for another decision. Use that result to prioritize additional programs, more planning features or a separately approved integration.
 
 ## Official References
 

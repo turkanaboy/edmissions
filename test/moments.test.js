@@ -18,9 +18,10 @@ test('fresh databases seed only exact sourced SUNY Delhi moments', async () => {
       '2026-08-31',
       '2026-08-31',
       '2026-10-01',
+      '2027-01-08', '2027-01-22', '2027-01-22', '2027-01-25',
     ]);
     assert.ok(moments.every((moment) => moment.source_url.startsWith('https://www.delhi.edu/')));
-    assert.ok(moments.every((moment) => moment.verified_at === '2026-07-30'));
+    assert.ok(moments.every((moment) => moment.verified_at === (moment.seed_key.startsWith('spring-2027') ? '2026-12-20' : '2026-07-30')));
     assert.ok(moments.every((moment) => Array.isArray(moment.channels)));
   } finally {
     server.close();
@@ -39,6 +40,12 @@ test('seeding is one-time so edits and complete deletion survive initialization'
     seedMoments(app.locals.db, config);
     assert.equal(app.locals.db.prepare('SELECT lead_days FROM enrollment_moments WHERE id = ?').get(billing.id).lead_days, 9);
 
+    config.content.enrollmentMoments.push({ ...billing, seed_key: 'new-cycle', moment_date: '2030-01-05', lead_days: 14 });
+    seedMoments(app.locals.db, config);
+    const more = await (await s.get('/api/moments')).json();
+    const next = [...more.upcoming, ...more.past].find(m => m.seed_key === 'new-cycle');
+    assert.equal(next.outreach_date, '2029-12-22');
+    await s.del(`/api/moments/${next.id}`);
     for (const moment of moments) await s.del(`/api/moments/${moment.id}`);
     seedMoments(app.locals.db, config);
     assert.equal(app.locals.db.prepare('SELECT COUNT(*) AS n FROM enrollment_moments').get().n, 0);
@@ -102,8 +109,13 @@ test('moment context reaches a campaign and task without retyping its source', a
   const { server, base } = bootApp();
   try {
     const s = await login(base);
+    const date = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
+    await s.post('/api/moments', {
+      name: 'Billing reminder test', moment_date: date, lead_days: 7, channels: ['email'],
+      audience: 'Enrolled students', source_url: 'https://www.delhi.edu/',
+    });
     const { upcoming } = await (await s.get('/api/moments')).json();
-    const billing = upcoming.find((moment) => moment.seed_key === 'fall-2026-billing-deadline');
+    const billing = upcoming.find((moment) => moment.name === 'Billing reminder test');
     const source = normalizeMomentSource(billing);
 
     const campaign = await (await s.post('/api/campaigns/brief', {
@@ -116,14 +128,14 @@ test('moment context reaches a campaign and task without retyping its source', a
       source_context: source,
     })).json();
     assert.equal(campaign.purpose, 'Keep the existing draft purpose');
-    assert.equal(campaign.deadline, '2026-08-21');
-    assert.equal(campaign.source_context.moment_date, '2026-08-21');
+    assert.equal(campaign.deadline, date);
+    assert.equal(campaign.source_context.moment_date, date);
 
     const task = await (await s.post('/api/tasks', {
       text: `Prepare ${billing.name} for ${billing.moment_date}`,
       source_context: source,
     })).json();
-    assert.match(task.text, /2026-08-21/);
+    assert.ok(task.text.includes(date));
     assert.equal(task.source_context.audience, billing.audience);
   } finally {
     server.close();

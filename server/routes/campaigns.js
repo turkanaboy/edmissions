@@ -7,6 +7,7 @@ const SOURCE_FIELDS = new Map([
   ['published_at', 80],
   ['url', 2000],
   ['excerpt', 4000],
+  ['decision', 24000],
   ['lane', 80],
   ['moment_date', 80],
   ['audience', 500],

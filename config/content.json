@@ -96,6 +96,62 @@
       "verified_at": "2026-07-30"
     },
     {
+      "seed_key": "spring-2027-health",
+      "name": "Spring 2027 · Health requirements due",
+      "moment_date": "2027-01-08",
+      "audience": "Students preparing for spring arrival",
+      "lead_days": 17,
+      "channels": [
+        "email",
+        "sms"
+      ],
+      "notes": "Remind students to complete the required health submissions. Link to the patient portal.",
+      "source_url": "https://www.delhi.edu/academics/provost/newsletter/index.php",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "seed_key": "spring-2027-billing",
+      "name": "Spring 2027 · Payment deadline",
+      "moment_date": "2027-01-22",
+      "audience": "Students enrolled for spring",
+      "lead_days": 14,
+      "channels": [
+        "email",
+        "sms"
+      ],
+      "notes": "Point students to their billing portal and payment options.",
+      "source_url": "https://www.delhi.edu/academics/provost/newsletter/index.php",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "seed_key": "spring-2027-move-in",
+      "name": "Spring 2027 · New student move-in",
+      "moment_date": "2027-01-22",
+      "audience": "New residential students",
+      "lead_days": 14,
+      "channels": [
+        "email",
+        "sms"
+      ],
+      "notes": "Share January orientation details and ask students to check their Delhi email.",
+      "source_url": "https://www.delhi.edu/academics/provost/newsletter/index.php",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "seed_key": "spring-2027-classes",
+      "name": "Spring 2027 · Full-term classes start",
+      "moment_date": "2027-01-25",
+      "audience": "Spring full-term students",
+      "lead_days": 14,
+      "channels": [
+        "email",
+        "sms"
+      ],
+      "notes": "Remind students to check their schedule and confirm their first day.",
+      "source_url": "https://www.delhi.edu/academic-calendar/2027_Spring_V3.pdf",
+      "verified_at": "2026-12-20"
+    },
+    {
       "seed_key": "fall-2026-billing-statements",
       "name": "Fall 2026 billing statements available",
       "moment_date": "2026-07-06",

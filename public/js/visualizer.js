@@ -121,26 +121,57 @@ function drawAmbient(t) {
 
 const PRESETS = { full: drawFull, medium: drawMedium, ambient: drawAmbient };
 
-function frame() {
-  raf = requestAnimationFrame(frame);
-  if (analyser) analyser.getByteFrequencyData(bins);
-  const draw = PRESETS[VISUAL_BY_MODE[mode]];
-  if (draw) draw(performance.now() / 1000);
+const meter = document.getElementById('levels');
+const bars = meter.getContext('2d');
+const choice = document.getElementById('visuals');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const ink = rootStyles.getPropertyValue('--purple-bright').trim();
+let playing = false;
+let lastDraw = 0;
+
+function spectrum(live) {
+  bars.clearRect(0, 0, meter.width, meter.height);
+  bars.fillStyle = ink;
+  for (let i = 0; i < 10; i++) {
+    const height = live ? 3 + avg(i * 6, i * 6 + 6) * 32 : [7, 13, 24, 14, 32, 23, 11, 20, 9, 5][i];
+    bars.fillRect(i * 6, (36 - height) / 2, 4, height);
+  }
 }
 
-function stop() {
+function frame(now) {
+  raf = requestAnimationFrame(frame);
+  if (now - lastDraw < 32) return;
+  lastDraw = now;
+  analyser.getByteFrequencyData(bins);
+  spectrum(true);
+  if (choice.value === 'room') PRESETS[VISUAL_BY_MODE[mode]]?.(now / 1000);
+}
+
+function sync() {
   cancelAnimationFrame(raf);
-  raf = 0;
-  ctx.clearRect(0, 0, canvas.width, canvas.height); // static CSS gradient shows through
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  choice.disabled = reduced.matches;
+  choice.options[2].text = reduced.matches ? 'Still · system setting' : 'Still';
+  if (reduced.matches) choice.value = 'still';
+  const live = playing && mode !== 'off' && !audio.paused && !document.hidden &&
+    choice.value !== 'still' && !reduced.matches && analyser;
+  document.body.classList.toggle('immersive', Boolean(live && choice.value === 'room'));
+  spectrum(false);
+  if (live) raf = requestAnimationFrame(frame);
 }
 
 onPlayerEvent((type, state) => {
   if (type !== 'mode') return;
   mode = state.mode;
-  if (mode === 'off') {
-    stop();
-    return;
-  }
-  ensureGraph(); // the mode click is the user gesture that unlocks the AudioContext
-  if (!raf) frame();
+  playing = false;
+  // Create the graph under a user gesture so visuals can be enabled during playback.
+  if (mode !== 'off' && window.AudioContext) ensureGraph();
+  sync();
 });
+for (const name of ['playing', 'waiting', 'pause', 'ended', 'error', 'emptied']) {
+  audio.addEventListener(name, () => { playing = name === 'playing'; sync(); });
+}
+choice.addEventListener('change', sync);
+reduced.addEventListener('change', sync);
+document.addEventListener('visibilitychange', sync);
+sync();

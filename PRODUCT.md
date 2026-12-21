@@ -12,6 +12,12 @@ web
 
 EDMissions is designed for one higher-education enrollment professional working through a daily mix of news monitoring, research capture, campaign drafting, task management, and focused individual work.
 
+The primary user is SUNY Delhi’s enrollment AVP. The owner maintains this as a personal gift. She already works in Microsoft Copilot. A working hypothesis is that a brief, sourced recommendation she can reuse there will earn a return visit. Nursing is the first program with mapped market evidence.
+
+## A useful first session
+
+Start with “Should we buy NYC subway ads for nursing?” The user should be able to distinguish campus and online audiences, inspect sources and unknowns, create a follow-up and copy a qualified recommendation without retyping. Observe whether she can do that unaided, separating interaction time from research time. Check whether she returns for a second decision within a week.
+
 ## Product Purpose
 
 EDMissions is a daily command center for focused work, current enrollment signals, research, and campaign drafting. It succeeds when it makes staying informed and producing useful work engaging enough to become a daily habit.

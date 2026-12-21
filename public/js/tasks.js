@@ -1,15 +1,21 @@
-import { api, el, mount, restoreFocus } from './app.js';
+import { api, el, mount, notify, restoreFocus } from './app.js';
 
 const root = document.getElementById('tasks-root');
 let tasks = [];
 let error = null;
 
+let revision = 0;
+let draft = '';
+let adding = false;
 async function load(focusKey) {
+  const request = ++revision;
   try {
     const data = await api('/api/tasks');
+    if (request !== revision) return;
     tasks = data.tasks;
     error = null;
   } catch (err) {
+    if (request !== revision) return;
     error = `Could not load tasks: ${err.message}`;
   }
   render(focusKey);
@@ -18,6 +24,7 @@ async function load(focusKey) {
 async function add(text) {
   try {
     await api('/api/tasks', { method: 'POST', body: JSON.stringify({ text }) });
+    if (draft.trim() === text) draft = '';
     await load('task-entry');
     return true;
   } catch (err) {
@@ -50,6 +57,7 @@ async function remove(t) {
 }
 
 function render(focusKey) {
+  document.getElementById('task-count').textContent = `${tasks.filter(t => !t.done).length} open`;
   mount(
     root,
     el(
@@ -59,10 +67,14 @@ function render(focusKey) {
         onsubmit: async (e) => {
           e.preventDefault();
           const text = e.target.t.value.trim();
-          if (text && await add(text)) e.target.t.value = '';
+          if (adding) return;
+          adding = true;
+          try {
+            if (text && await add(text)) e.target.t.value = '';
+          } finally { adding = false; }
         },
       },
-      el('input', { name: 't', 'aria-label': 'New task', 'data-focus': 'task-entry', placeholder: 'add a task…' }),
+      el('input', { name: 't', value: draft, oninput: e => { draft = e.target.value; }, 'aria-label': 'New task', 'data-focus': 'task-entry', placeholder: 'add a task…' }),
       el('button', { class: 'btn', text: '+', 'aria-label': 'Add task' })
     ),
     error ? el('p', { class: 'error', role: 'alert', text: error }) : null,
@@ -78,7 +90,13 @@ function render(focusKey) {
           ...(t.done ? { checked: '' } : {}),
           onchange: () => toggle(t),
         })),
-        el('span', { text: t.text, style: t.done ? 'text-decoration:line-through; color:var(--dim); flex:1' : 'flex:1' }),
+        el('div', { class: 'task-body' },
+          el('span', { text: t.text, style: t.done ? 'text-decoration:line-through; color:var(--dim)' : undefined }),
+          t.source_context?.decision && el('details', {},
+            el('summary', { text: 'Research decision' }),
+            el('p', { text: t.source_context.decision }))
+        ),
+        t.source_context?.url ? el('a', { href: t.source_context.url, target: '_blank', rel: 'noopener noreferrer', text: 'Source ↗' }) : null,
         el('button', { class: 'btn-icon', text: '×', title: 'Delete', 'aria-label': `Delete ${t.text}`, onclick: () => remove(t) })
       )
     )
@@ -87,5 +105,13 @@ function render(focusKey) {
 }
 
 export function init() {
+  document.addEventListener('edm:task-created', async ({ detail }) => {
+    await load();
+    root.querySelector(`[data-focus="task-${detail.id}"]`)?.closest('.list-item')?.classList.add('changed');
+    notify('Task added', 'View tasks', () => {
+      document.getElementById('panel-tasks').scrollIntoView({ block: 'center' });
+      restoreFocus(root, `task-${detail.id}`, 'task-entry');
+    });
+  });
   load();
 }
