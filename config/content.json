@@ -5,7 +5,7 @@
     "chill": { "label": "Chill", "tags": ["lofi", "ambient", "chillout", "folk", "bluegrass"], "visual": "ambient" }
   },
   "feeds": [
-    { "name": "SUNY Delhi News", "lane": "campus", "url": "https://news.google.com/rss/search?q=site:delhi.edu+when:30d" },
+    { "name": "SUNY Delhi News", "lane": "campus", "url": "https://news.google.com/rss/search?q=site:newsroom.delhi.edu+when:30d" },
     { "name": "Delhi & Delaware County", "lane": "local", "url": "https://news.google.com/rss/search?q=%28site%3Adelcoreporter.com+OR+site%3Amountaineagle.net+OR+site%3Athedailystar.com%29+%28Delhi+OR+%22Delaware+County%22+OR+%22SUNY+Delhi%22%29+when%3A30d" },
     { "name": "SUNY News", "lane": "suny", "url": "https://news.google.com/rss/search?q=site:suny.edu%2Fsuny-news+when:30d" },
     { "name": "Inside Higher Ed", "lane": "national", "url": "https://www.insidehighered.com/rss.xml" },
@@ -14,7 +14,7 @@
   ],
   "keywords": [
     "enrollment", "admissions", "yield", "melt", "fafsa", "financial aid",
-    "demographic cliff", "retention", "transfer", "test-optional"
+    "demographic cliff", "retention", "transfer", "test-optional", "scholarship"
   ],
   "subjects": ["admissions", "financial aid", "student records", "housing", "orientation", "HR"],
   "audienceLanes": [

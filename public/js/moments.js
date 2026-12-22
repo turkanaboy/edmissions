@@ -12,15 +12,20 @@ function displayDate(date) {
   return new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+const today = () => new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD
+const outreachText = ({ outreach_date: date }) =>
+  `${date < today() ? 'Outreach was due' : 'Start outreach by'} ${displayDate(date)}`;
+
 async function load(focusKey) {
   try {
     const data = await api('/api/moments');
     state.upcoming = data.upcoming;
     state.past = data.past;
-    const next = [...data.upcoming].sort((a, b) => a.outreach_date.localeCompare(b.outreach_date))[0];
+    const byOutreach = [...data.upcoming].sort((a, b) => a.outreach_date.localeCompare(b.outreach_date));
+    const next = byOutreach.find(moment => moment.outreach_date >= today()) || byOutreach[0];
     const shortcut = document.getElementById('next-moment');
     shortcut.hidden = false;
-    shortcut.textContent = next ? `${next.name} · Start outreach by ${displayDate(next.outreach_date)} →` : 'Plan the next enrollment cycle →';
+    shortcut.textContent = next ? `${next.name} · ${outreachText(next)} →` : 'Plan the next enrollment cycle →';
     shortcut.onclick = () => selectWorkspace('moments');
     state.error = null;
   } catch (err) {
@@ -151,7 +156,7 @@ function momentRow(moment) {
         moment.verification_stale ? el('span', { class: 'pill warning', text: 'verify source' }) : null
       ),
       el('p', { class: 'meta', text: `${moment.audience || 'Audience not set'} · ${moment.lead_days} lead days · ${moment.channels.join(', ') || 'no channels'}` }),
-      el('p', { class: 'outreach', text: `Start outreach by ${displayDate(moment.outreach_date)}` }),
+      el('p', { class: 'outreach', text: outreachText(moment) }),
       moment.notes ? el('p', { class: 'muted', text: moment.notes }) : null,
       el('div', { class: 'row moment-actions' },
         state.past.includes(moment) && el('button', {

@@ -23,12 +23,12 @@ The command above loads the file explicitly. To set variables in PowerShell inst
 
 ## Daily workflow
 
-- **Research** opens with an editable nursing example when AI is available. Use Ctrl/Cmd+Enter to ask. Type a follow-up while you wait. Save responses before reloading. Chat and unfinished drafts live in this tab.
-- **News and tasks** show the three highest-ranked headlines and open work. Choose **Filter** for lanes and stars or **Use this** to bring a source into another tool. Phones have News and Tasks shortcuts and a **More** menu.
+- **Research** opens with an editable nursing example when AI is available. Use Ctrl/Cmd+Enter to ask. Type a follow-up while you wait. Chat, drafts and unanswered questions survive a reload and clear when the tab closes or you log out. Slate-derived answers are never kept this way, so save those to notes.
+- **News and tasks** show the top three headlines and open work. Delhi and SUNY stories lead, then national enrollment news. Choose **Filter** for lanes and stars or **Use this** to bring a source into another tool. Phones have News and Tasks shortcuts and a **More** menu.
 - **Campaigns** starts with purpose, call to action and link. Expand audience, sources or writing options as needed. Field-specific preflight warnings link to the draft. Revising and generating creates a new history item.
 - **Moments** shows when to start outreach. **Plan next cycle** copies an audience, lead time, channels and source for verification. Give each new seed a unique key to preserve earlier edits and deletions. The [spring newsletter](https://www.delhi.edu/academics/provost/newsletter/index.php) and [calendar](https://www.delhi.edu/academic-calendar/2027_Spring_V3.pdf) supply the 2027 event dates. Lead times are editable planning suggestions.
 - **AVP Brief** refreshes after local changes. Use **Refresh AVP Brief** for changes made elsewhere. Preview, print and copy share the same decision summary and warnings. Expand the full memo for details. Nothing is distributed automatically.
-- **Music** opens modes and transport. Search with music off, then select a mode to play results. Spectrum uses the header meter, Immersive adds the background, and Still keeps the audio without animation. Reduced motion forces Still.
+- **Music** opens modes and transport. Search with music off, then select a mode to play results. Immersive is the default and fills the background. Spectrum uses only the header meter, and Still keeps the audio without animation. Your choice is remembered in this browser. Reduced motion forces Still.
 
 ### Add streaming (Jamendo)
 

@@ -27,7 +27,13 @@ export function feedRoutes() {
       `SELECT * FROM articles
        WHERE ${conditions.join(' AND ')}
        ORDER BY
-         CASE WHEN score > 0 AND datetime(published_at) >= datetime('now', '-7 days') THEN 0 ELSE 1 END,
+         CASE
+           WHEN lane = 'campus' AND datetime(published_at) >= datetime('now', '-14 days') THEN CASE WHEN score > 0 THEN 0 ELSE 1 END
+           WHEN datetime(published_at) < datetime('now', '-7 days') OR published_at IS NULL THEN 4
+           WHEN lane = 'suny' THEN CASE WHEN score > 0 THEN 0 ELSE 2 END
+           WHEN score > 0 THEN 3
+           ELSE 4
+         END,
          CASE lane WHEN 'campus' THEN 0 WHEN 'local' THEN 1 WHEN 'suny' THEN 2 ELSE 3 END,
          published_at IS NULL,
          datetime(COALESCE(published_at, created_at)) DESC

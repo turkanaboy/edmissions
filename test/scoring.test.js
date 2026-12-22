@@ -38,6 +38,12 @@ test('Google News items are normalized: title suffix stripped, excerpt blanked, 
   assert.equal(a.link, 'https://news.google.com/rss/articles/abc123');
 });
 
+test('SUNY date prefixes are removed from headlines', () => {
+  const feed = { name: 'SUNY News', url: 'https://news.google.com/rss/search?q=site:suny.edu' };
+  assert.equal(normalizeItem({ title: '12-17-26 Grants to Combat Student Loneliness - SUNY - SUNY', link: 'https://x.com/a' }, feed).title,
+    'Grants to Combat Student Loneliness');
+});
+
 test('native feed items keep a truncated, HTML-stripped excerpt', () => {
   const feed = { name: 'Inside Higher Ed', url: 'https://www.insidehighered.com/rss.xml' };
   const item = {

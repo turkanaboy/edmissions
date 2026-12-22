@@ -239,6 +239,42 @@ test('feed ranks recent enrollment first and excludes stale publication dates', 
   }
 });
 
+test('regional stories lead the feed and national enrollment news follows', async () => {
+  const { server, base, app } = bootApp();
+  try {
+    const s = await login(base);
+    const ago = days => new Date(Date.now() - days * 864e5).toISOString();
+    const insert = app.locals.db.prepare(
+      'INSERT INTO articles (source, title, link, published_at, score, lane) VALUES (?, ?, ?, ?, ?, ?)'
+    );
+    for (const [title, days, score, lane] of [
+      ['National enrollment climbs', 0, 9, 'national'],
+      ['Local football recap from Oneonta', 0, 0, 'local'],
+      ['SUNY grants for student parents', 1, 0, 'suny'],
+      ['Delhi students win regional award', 12, 0, 'campus'],
+      ['SUNY scholarship application opens', 5, 3, 'suny'],
+      ['Bronco Web', 0, 0, 'campus'],
+    ]) insert.run('Test', title, `https://ex.com/${title}`, ago(days), score, lane);
+    const { articles } = await (await s.get('/api/articles')).json();
+    assert.deepEqual(articles.map((article) => article.title), [
+      'SUNY scholarship application opens',
+      'Delhi students win regional award',
+      'SUNY grants for student parents',
+      'National enrollment climbs',
+      'Local football recap from Oneonta',
+    ]);
+  } finally {
+    server.close();
+  }
+});
+
+test('campus portal and catalog pages are not headlines', () => {
+  for (const title of ['Bronco Web', '- SUNY Delhi', 'Online Delhi', 'PGMB 305 - Tournament Software Application -']) {
+    assert.equal(keepArticleTitle(title, 'campus'), false, title);
+  }
+  assert.equal(keepArticleTitle('Construction Management Students Impress Industry Judges', 'campus'), true);
+});
+
 test('after the seven-day enrollment gate, source lane and date determine rank', async () => {
   const { server, base, app } = bootApp();
   try {
