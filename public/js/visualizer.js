@@ -1,3 +1,4 @@
+import { stored } from './app.js';
 import { audio, onPlayerEvent } from './player.js';
 
 const canvas = document.getElementById('viz');
@@ -126,6 +127,8 @@ const bars = meter.getContext('2d');
 const choice = document.getElementById('visuals');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const ink = rootStyles.getPropertyValue('--purple-bright').trim();
+let preferred = stored('localStorage', 'edm-visuals');
+if (![...choice.options].some(option => option.value === preferred)) preferred = 'room';
 let playing = false;
 let lastDraw = 0;
 
@@ -152,7 +155,7 @@ function sync() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   choice.disabled = reduced.matches;
   choice.options[2].text = reduced.matches ? 'Still · system setting' : 'Still';
-  if (reduced.matches) choice.value = 'still';
+  choice.value = reduced.matches ? 'still' : preferred;
   const live = playing && mode !== 'off' && !audio.paused && !document.hidden &&
     choice.value !== 'still' && !reduced.matches && analyser;
   document.body.classList.toggle('immersive', Boolean(live && choice.value === 'room'));
@@ -171,7 +174,11 @@ onPlayerEvent((type, state) => {
 for (const name of ['playing', 'waiting', 'pause', 'ended', 'error', 'emptied']) {
   audio.addEventListener(name, () => { playing = name === 'playing'; sync(); });
 }
-choice.addEventListener('change', sync);
+choice.addEventListener('change', () => {
+  preferred = choice.value;
+  stored('localStorage', 'edm-visuals', preferred);
+  sync();
+});
 reduced.addEventListener('change', sync);
 document.addEventListener('visibilitychange', sync);
 sync();

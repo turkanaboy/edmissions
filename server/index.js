@@ -56,6 +56,7 @@ export function createApp(config = loadConfig()) {
       slateAi: Boolean(config.openAiKey && config.slateAiApproved),
       subjects: config.content.subjects,
       audienceLanes: config.content.audienceLanes || [],
+      user: req.user,
       welcome: req.user.toLowerCase() === 'nazely' ? 'Welcome AVP Nazely' : '',
     })
   );

@@ -5,6 +5,7 @@ export async function api(path, opts = {}) {
     ...opts,
   });
   if (res.status === 401) {
+    capabilities.expired = true;
     location.href = '/login.html';
     throw new Error('unauthorized');
   }
@@ -60,6 +61,15 @@ export function announce(message) {
   });
 }
 
+// Browser storage can be blocked or full. Losing a preference must never break the page.
+export function stored(area, key, value) {
+  try {
+    if (value === undefined) return JSON.parse(window[area].getItem(key));
+    window[area].setItem(key, JSON.stringify(value));
+  } catch { /* unavailable */ }
+  return null;
+}
+
 let noticeTimer;
 export function notify(message, label, action) {
   announce(message);
@@ -97,6 +107,8 @@ logoutButton?.addEventListener('click', async () => {
   logoutButton.disabled = true;
   try {
     await api('/api/logout', { method: 'POST' });
+    stored('sessionStorage', `edm-research:${capabilities.user}`, null);
+    capabilities.user = '';
     location.href = '/login.html';
   } catch (error) {
     announce(`Logout failed: ${error.message}`);

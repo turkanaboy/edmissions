@@ -113,6 +113,20 @@ document.addEventListener('edm:prefill-campaign', (event) => {
     return;
   }
   const source = event.detail;
+  const old = state.form.source_context;
+  if (state.draftId) {
+    // This form was already saved as a campaign. Start clean and keep it restorable.
+    state.previous = { form: state.form, id: state.draftId };
+    state.form = {
+      ...state.form, purpose: '', cta: '', cta_link: '', deadline: '',
+      audience: '', audience_lane: '', audience_notes: '',
+    };
+  } else {
+    // Text the last source filled in goes with it. Text she typed stays.
+    if (state.form.purpose === (old.title || old.excerpt)) state.form.purpose = '';
+    if (state.form.audience === old.audience) state.form.audience = '';
+    if (state.form.deadline === old.moment_date) state.form.deadline = '';
+  }
   state.form.source_context = { ...source };
   state.draftId = null;
   if (!state.form.purpose) state.form.purpose = source.title || source.excerpt || '';

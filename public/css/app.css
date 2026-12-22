@@ -82,7 +82,6 @@ p { text-wrap: pretty; }
 }
 
 .brand-lockup { display: flex; align-items: center; gap: 0.85rem; flex: none; }
-.brand-note { color: var(--dim); font-size: 0.73rem; max-width: 9ch; line-height: 1.15; }
 
 .logo {
   position: relative;
@@ -221,7 +220,7 @@ p { text-wrap: pretty; }
 #notice:not([hidden]) { display: flex; align-items: center; gap: .8rem; position: fixed; bottom: 1.25rem; left: 50%; transform: translateX(-50%); z-index: 4; width: max-content; max-width: 94%; padding: .5rem .8rem; font-size: .9rem; border-radius: 10px; border: 1px solid var(--line); background: #261938; }
 #notice .text-button { align-self: center; }
 #notice .btn-icon { flex: none; }
-.immersive .work-hub, .immersive .side-rail { background: oklch(.11 .035 300 / .86); border-radius: 12px; padding: 1.2rem; }
+.immersive .work-hub, .immersive .side-rail { background: oklch(.11 .035 300 / .86); box-shadow: 0 0 0 1.2rem oklch(.11 .035 300 / .86); }
 
 .panel-title {
   display: flex;
@@ -235,6 +234,7 @@ p { text-wrap: pretty; }
 
 .btn {
   min-height: 34px;
+  overflow-wrap: normal;
   padding: 0.38rem 0.78rem;
   color: var(--ink);
   background: var(--surface-raised);
@@ -341,7 +341,7 @@ button.pill { appearance: none; background: transparent; cursor: pointer; }
 .research-chat h2, .campaign-form h2 { font-size: 2rem; line-height: 1.15; letter-spacing: -.035em; margin-bottom: 1.35rem; }
 .chat-composer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem; padding: .7rem .8rem; border: 1px solid #725192; background: #20162f; border-radius: 12px; }
 .chat-composer:focus-within { border-color: var(--purple-bright); }
-.chat-composer textarea { min-height: 48px; background: transparent; box-shadow: none; border: 0; font: inherit; padding: .3rem; }
+.chat-composer textarea { field-sizing: content; max-height: 40vh; min-height: 48px; background: transparent; box-shadow: none; border: 0; font: inherit; padding: .3rem; }
 .chat-composer .btn { min-width: 90px; height: 44px; }
 .example-line, .handoff, .answer-actions { display: flex; align-items: baseline; flex-wrap: wrap; gap: .45rem 1rem; margin-top: .8rem; }
 .pending { padding: 1rem 0; display: grid; gap: .5rem; }
@@ -366,7 +366,7 @@ button.pill { appearance: none; background: transparent; cursor: pointer; }
 .research-sources summary { cursor: pointer; font-weight: 600; }
 .research-sources ul { display: grid; gap: 0.3rem; margin: 0.4rem 0 0; padding-left: 1.1rem; overflow-wrap: anywhere; }
 .research-stale { color: var(--warning, oklch(0.82 0.15 85)); font-weight: 600; }
-.chat-response .research-unsourced { padding-left: 0.55rem; border-left: 2px solid var(--warning, oklch(0.82 0.15 85)); font-size: 0.76rem; }
+.chat-response .research-unsourced { padding-left: 0.55rem; border-left: 2px solid var(--warning, oklch(0.82 0.15 85)); font-size: .95rem; }
 .notes-divider { display: flex; align-items: center; gap: 0.55rem; margin: 0.2rem 0 0.6rem; color: var(--dim); font-size: 0.72rem; }
 .notes-divider::after { content: ""; height: 1px; flex: 1; background: var(--hairline); }
 
@@ -560,7 +560,7 @@ button.pill { appearance: none; background: transparent; cursor: pointer; }
   #notice, .full-memo, .back-top, .quick-links, #viz, .topbar, .player-bar, .side-rail, .workspace-tabs, .workspace-pane[hidden], .workbench-dialog, .brief-controls, #app-status { display: none !important; }
   body { color: #111; background: #fff; }
   .grid { display: block; padding: 0; }
-  .work-hub, .immersive .work-hub { min-height: 0; padding: 0; overflow: visible; background: #fff; border: 0; border-radius: 0; backdrop-filter: none; }
+  .work-hub, .immersive .work-hub { min-height: 0; padding: 0; overflow: visible; background: #fff; border: 0; border-radius: 0; box-shadow: none; backdrop-filter: none; }
   .workspace-pane, .workspace-pane * { color: #111 !important; background: transparent !important; }
   #panel-brief { padding: 0; }
   .brief-selection-remove, .brief-markdown { display: none !important; }

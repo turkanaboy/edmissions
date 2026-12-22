@@ -31,6 +31,8 @@ export function keepArticleTitle(title, lane = '') {
     /^public notices?\b/i.test(text)
     || /\b(arrest(?:s|ed)?|shootings?|stabbings?|stabbed|dwi|dui|murders?|homicides?|assaults?|robber(?:y|ies)|burglar(?:y|ies)|charged with|police blotter)\b/i.test(text)
   )) return false;
+  // Portal pages and catalog entries, stored before the campus feed was limited to the newsroom.
+  if (lane === 'campus' && (text.split(/\s+/).length < 4 || /^[A-Z]{4} \d{3}\b/.test(text))) return false;
   const looksLikeJob = /\b(job|jobs|hiring|career|position|vacancy|opening|opportunity|seeks?|searching for)\b/i.test(text);
   if (!looksLikeJob) return true;
   return /\benrollment\b/i.test(text) && /\b(vp|v\.p\.|vice[- ]president)\b/i.test(text);
@@ -43,7 +45,7 @@ export function normalizeItem(item, feed) {
   if (isGoogleNews) {
     // Google News item shape: title carries a " - Publisher" suffix and the
     // description is an HTML link cluster, not an excerpt.
-    title = title.replace(/\s+-\s+[^-]+$/, '');
+    title = title.replace(/\s+-\s+[^-]+$/, '').replace(/^\d{1,2}-\d{1,2}-\d{2}\s+|\s+-\s+SUNY$/g, ''); // SUNY adds a date and its name
     excerpt = '';
   }
   const link = item.link || item.guid || '';

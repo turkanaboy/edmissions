@@ -9,9 +9,9 @@ const sourceLink = (label, source) =>
     : el('span', { text: label });
 
 let revision = 0;
+let nextFocus = ''; // where focus goes when the control it was on is removed
 async function build(announceResult = true) {
   const request = ++revision;
-  state.brief = null;
   state.loading = true;
   state.error = null;
   state.copied = false;
@@ -30,6 +30,7 @@ async function build(announceResult = true) {
     count.hidden = !brief.selections.length;
   } catch (err) {
     if (request !== revision) return;
+    state.brief = null; // never leave an outdated brief to copy
     document.getElementById('brief-count').hidden = true;
     state.error = err.message;
   }
@@ -39,6 +40,10 @@ async function build(announceResult = true) {
 }
 
 async function removeSelection(selection) {
+  const list = state.brief.selections;
+  const index = list.indexOf(selection);
+  const neighbor = list[index + 1] || list[index - 1];
+  nextFocus = neighbor ? `remove-${neighbor.id}` : 'brief-refresh';
   try {
     await api(`/api/brief-selections/${selection.id}`, { method: 'DELETE' });
     announce('Selection removed from the AVP Brief.');
@@ -85,13 +90,14 @@ function preview() {
           el('div', {},
             sourceLink(selection.source_context.title || selection.body, selection.source_context),
             selection.summary ? decisionCopy(selection.summary) : null,
-            selection.source_context.decision && selection.body ? el('details', { class: 'full-memo' },
+            selection.source_context.decision && selection.body ? el('details', { class: 'full-memo', 'data-open': `memo-${selection.id}` },
               el('summary', { text: 'Full research memo' }),
               el('p', { class: 'decision-copy', text: selection.body })
             ) : null
           ),
           el('button', {
             class: 'btn-icon brief-selection-remove',
+            'data-focus': `remove-${selection.id}`,
             text: '×',
             'aria-label': `Remove ${selection.source_context.title || 'selection'} from brief`,
             onclick: () => removeSelection(selection),
@@ -137,7 +143,7 @@ function preview() {
         )
       )
     ),
-    el('details', { class: 'brief-markdown' },
+    el('details', { class: 'brief-markdown', 'data-open': 'markdown' },
       el('summary', { text: 'Markdown copy' }),
       el('textarea', { rows: '14', readonly: '', text: brief.markdown })
     )
@@ -145,21 +151,29 @@ function preview() {
 }
 
 function render() {
+  // Rebuilds happen while she is reading, so keep open sections, focus and scroll where they were.
+  const open = [...root.querySelectorAll('details[open]')].map(node => node.dataset.open);
+  const focused = root.contains(document.activeElement) && document.activeElement.dataset.focus;
   mount(root,
     el('div', { class: 'row brief-controls' },
       el('button', {
-        class: 'btn btn-neon',
-        disabled: state.loading ? '' : undefined,
+        class: `btn${state.brief ? '' : ' btn-neon'}`,
+        'data-focus': 'brief-refresh',
         text: state.loading ? 'Building…' : state.brief ? 'Refresh AVP Brief' : 'Build AVP Brief',
         onclick: () => build(),
       }),
-      state.brief ? el('button', { class: 'btn', text: state.copied ? 'Copied' : 'Copy brief', onclick: copy }) : null,
-      state.brief ? el('button', { class: 'btn btn-ghost', text: 'Print brief', onclick: () => window.print() }) : null
+      state.brief ? el('button', { class: 'btn btn-neon', 'data-focus': 'brief-copy', disabled: state.loading, text: state.copied ? 'Copied' : 'Copy brief', onclick: copy }) : null,
+      state.brief ? el('button', { class: 'btn btn-ghost', disabled: state.loading, text: 'Print brief', onclick: () => window.print() }) : null
     ),
     state.error ? el('p', { class: 'error', role: 'alert', text: state.error }) : null,
     !state.brief && !state.loading ? el('p', { class: 'muted', text: 'Build a current brief when you need it. Nothing is scheduled or distributed.' }) : null,
     state.brief ? preview() : null
   );
+  root.querySelectorAll('details').forEach(node => { node.open = open.includes(node.dataset.open); });
+  if (focused) {
+    const find = key => root.querySelector(`[data-focus="${key}"]`);
+    (find(focused) || find(nextFocus))?.focus({ preventScroll: true });
+  }
 }
 
 export function init() {

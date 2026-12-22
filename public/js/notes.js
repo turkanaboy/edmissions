@@ -1,4 +1,4 @@
-import { announce, api, el, mount, restoreFocus, capabilities, notify, selectWorkspace } from './app.js';
+import { announce, api, el, mount, restoreFocus, capabilities, notify, selectWorkspace, stored } from './app.js';
 import {
   addResponse,
   buildResearchHandoff,
@@ -27,11 +27,11 @@ const questionBox = el('textarea', {
 const ask = el('button', { class: 'btn btn-neon', 'data-focus': 'research-ask', text: 'Ask', onclick: () => askResearch() });
 const attachment = el('div');
 const progress = el('div');
-let pending = false;
+let pending = null; // the question in flight
 let loadId = 0;
 // The research route rejects longer questions, and "Use this" excerpts can be 4,000 characters.
 const MAX_PREFILL_CONTEXT = 1200;
-const state = { notes: [], filterTag: null, editing: null, busy: false, error: null, chat: [], attachSlate: false };
+const state = { notes: [], filterTag: null, editing: null, busy: false, error: null, chat: [], failed: [], attachSlate: false };
 // read at render time, not module-eval time — capabilities is filled during app init
 const subjects = () => capabilities.subjects || [];
 
@@ -132,21 +132,60 @@ function renderAttachment() {
   ));
 }
 
+// Slate-derived answers stay out of browser storage. Leaving warns about them instead.
+function persist() {
+  if (!capabilities.user) return;
+  stored('sessionStorage', `edm-research:${capabilities.user}`, {
+    draft: questionBox.value, pending, failed: state.failed, chat: state.chat.filter(item => !item.usedSlate),
+  });
+}
+
+function restoreChat() {
+  const saved = stored('sessionStorage', `edm-research:${capabilities.user}`);
+  if (!saved) return;
+  questionBox.value = saved.draft;
+  state.failed = saved.failed;
+  if (saved.pending) state.failed.push({ question: saved.pending, error: 'The page closed before this answer arrived.' });
+  state.chat = saved.chat.map(item => ({ ...item, saving: false, creating: false, queuing: false }));
+  renderProgress();
+  renderThread();
+}
+
+const elapsed = el('span', { class: 'meta' });
+function renderProgress() {
+  mount(progress,
+    pending && el('div', { class: 'pending' }, el('strong', { text: pending }), elapsed),
+    ...state.failed.map(item => {
+      const drop = () => { state.failed = state.failed.filter(other => other !== item); renderProgress(); };
+      return el('div', { class: 'pending' },
+        el('strong', { text: item.question }),
+        el('p', { class: 'error', role: 'alert', text: item.error }),
+        el('div', { class: 'row' },
+          el('button', { class: 'btn', text: 'Retry', disabled: Boolean(pending), onclick: () => { drop(); askResearch(item.question); } }),
+          el('button', { class: 'btn btn-ghost', text: 'Edit question', onclick: () => {
+            questionBox.value = [item.question, questionBox.value].filter(Boolean).join('\n\n');
+            drop();
+            questionBox.focus();
+          } }),
+          el('button', { class: 'btn btn-ghost', text: 'Dismiss', onclick: () => { drop(); questionBox.focus(); } })));
+    }));
+}
+
 async function askResearch(retry) {
   const question = retry || questionBox.value.trim();
   if (!question || pending) return;
   if (question.length > 2000) return notify('Shorten the question to 2,000 characters.');
   const history = state.chat.slice();
   const slate = state.attachSlate ? attachableSlate() : null;
-  pending = true;
+  pending = question;
   ask.disabled = true;
   if (!retry) questionBox.value = '';
   state.attachSlate = false;
   renderAttachment();
   questionBox.focus();
   const start = Date.now();
-  const elapsed = el('span', { class: 'meta', text: 'Researching…' });
-  mount(progress, el('div', { class: 'pending' }, el('strong', { text: question }), elapsed));
+  elapsed.textContent = 'Researching…';
+  renderProgress();
   const timer = setInterval(() => {
     elapsed.textContent = `Researching · ${Math.floor((Date.now() - start) / 1000)}s · Data requests can take a couple of minutes.`;
   }, 1000);
@@ -158,25 +197,17 @@ async function askResearch(retry) {
     });
     const item = addResponse(history, question, answer, { ...provenance, usedSlate: Boolean(slate) }).at(-1);
     state.chat.push(item);
-    mount(progress);
     renderThread(item);
     if (root.closest('[hidden]')) notify('Research ready', 'View answer', () => selectWorkspace('research'));
     else announce('Research response ready.');
   } catch (err) {
-    mount(progress, el('div', { class: 'pending' },
-      el('strong', { text: question }),
-      el('p', { class: 'error', role: 'alert', text: `${err.message}${slate ? ' Select Slate again to include it on retry.' : ''}` }),
-      el('div', { class: 'row' },
-        el('button', { class: 'btn', text: 'Retry', onclick: () => askResearch(question) }),
-        el('button', { class: 'btn btn-ghost', text: 'Edit question', onclick: () => {
-          questionBox.value = [question, questionBox.value].filter(Boolean).join('\n\n');
-          mount(progress);
-          questionBox.focus();
-        } }))));
+    state.failed.unshift({ question, error: `${err.message}${slate ? ' Select Slate again to include it on retry.' : ''}` });
   } finally {
     clearInterval(timer);
-    pending = false;
+    pending = null;
     ask.disabled = false;
+    renderProgress();
+    persist();
   }
 }
 
@@ -523,6 +554,12 @@ export function init() {
     renderThread();
   });
   mount(root, capabilities.ai && researchView(), library);
+  restoreChat();
+  addEventListener('pagehide', persist);
+  addEventListener('beforeunload', event => {
+    const unsaved = pending || state.chat.some(item => item.usedSlate && !item.saved);
+    if (unsaved && capabilities.user && !capabilities.expired) event.preventDefault();
+  });
   renderAttachment();
   load();
 }
